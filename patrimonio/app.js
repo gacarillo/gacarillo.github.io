@@ -105,7 +105,7 @@ const muda=(i,...k)=>{const e=$(i),s=JSON.stringify(k);return e.dataset.k!==s&&!
 const P1=v=>sinal(Math.round(v*1e3))+F1.format(Math.abs(v)*100)+'%', P0=v=>v>0&&v<.005?'menos de 1%':F0.format(v*100)+'%', mais=v=>(Math.round(v)>0?'+':'')+rs(v), junta=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' e '+l.at(-1);
 
 const semDados=(t,s='')=>{document.body.classList.add('cru');for(const i of['dH','sH','bH','eH'])poe(i,t);for(const i of['dP','sP','bP','eP'])poe(i,s);$('sB').replaceChildren();$('chips2').hidden=true};
-const ganchos=[], maisAjustes=[], maisAvisos=[]; // a versão fora do Claude pendura funções aqui
+const ganchos=[], maisAjustes=[], maisAvisos=[], notas={cdi:()=>''}; // a versão fora do Claude pendura funções aqui
 const mostra=()=>{pinta();for(const f of ganchos)f()};
 const pinta=()=>{
   const n=R.length;$('bReg').disabled=!(temR&&temC&&temX);
@@ -455,7 +455,7 @@ const calcula=p=>{const d=num(p.d),qt=new Map;for(const x of p.itens)if(x.x.star
     return r})};
 
 // ---------- posições da B3. Ficam no aparelho, a não ser que a pessoa peça para guardar na conta
-const guarda=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}, pega=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const guarda=(k,v)=>{if(window.claude?.guarda)return claude.guarda(k,v);try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}, pega=(k,d)=>{if(window.claude?.pega)return claude.pega(k,d);try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 let POS=[], daConta=[], doAparelho=pega('pat-b3',[]).filter(p=>p?.d&&Array.isArray(p.itens)), posD=null, colB, K=null, MAN=pega('pat-custos',{}), NEG=pega('pat-b3-neg',[]), MED={};
 const agrupa=(I,f)=>{const m=new Map;for(const x of I){const k=f(x);let o=m.get(k);if(!o)m.set(k,o={n:k,v:0,k:0,x});o.v+=x.v;o.k++}return[...m.values()].sort((a,b)=>b.v-a.v)};
 const montaK=()=>{SG.clear();const m=new Map;for(const p of daConta)m.set(p.d,{...p,conta:true});for(const p of doAparelho)m.set(p.d,p);POS=[...m.values()].sort((a,b)=>a.d<b.d?-1:1);if(!POS.some(p=>p.d===posD))posD=POS.at(-1)?.d??null;
@@ -596,18 +596,19 @@ let mesI=null;
 const abreIpca=()=>{mesI=ipcaUlt();poe('iL',`IPCA de ${nomeMes(mesI)}`);$('iV').value='';$('iE').hidden=true;$('dIpca').showModal();$('iV').focus()};
 $('fIpca').addEventListener('submit',e=>{e.preventDefault();const v=le($('iV').value);if(v==null||!(Math.abs(v)<5)){poe('iE','Digite a variação do mês, por exemplo 0,36.');$('iE').hidden=false;return}$('dIpca').close();salvaCfg({ipca:(cfg.ipca||[]).filter(x=>x[0]!==mesI).concat([[mesI,v]])});avisa('Inflação atualizada')});
 $('bAju').onclick=()=>{const t=taxas().filter(x=>x[0]<=hoje()).at(-1),u=Object.keys(ipcas()).sort().at(-1),D=$('dAju');
-  $('jL').replaceChildren(...[['Minha renda',`${rs(cfg.semana||0)} por semana${cfg.bolsa?.valor?`, mais ${rs(cfg.bolsa.valor)} de bolsa`:''}`,()=>abreMes(null)],['CDI',`${F2.format(t[1])}% ao ano desde ${dmy(t[0])}`,()=>abreCdi(copomPendente())],['Inflação',`IPCA até ${nomeMes(u)}`,abreIpca],['Como as contas são feitas','Regras, fontes e tabela completa',()=>$('dMet').showModal()],...maisAjustes.map(f=>f()).filter(Boolean)].map(([a,b,f])=>{const x=el('button');x.type='button';x.style.gridTemplateColumns='minmax(0,1fr) 20px';x.append(par(a,b),ic('seta','seta'));x.onclick=()=>{D.close();f()};return x}));D.showModal();$('jT').focus()};
+  $('jL').replaceChildren(...[['Minha renda',`${rs(cfg.semana||0)} por semana${cfg.bolsa?.valor?`, mais ${rs(cfg.bolsa.valor)} de bolsa`:''}`,()=>abreMes(null)],['CDI',`${F2.format(t[1])}% ao ano desde ${dmy(t[0])}${notas.cdi()}`,()=>abreCdi(copomPendente())],['Inflação',`IPCA até ${nomeMes(u)}`,abreIpca],['Como as contas são feitas','Regras, fontes e tabela completa',()=>$('dMet').showModal()],...maisAjustes.map(f=>f()).filter(Boolean)].map(([a,b,f])=>{const x=el('button');x.type='button';x.style.gridTemplateColumns='minmax(0,1fr) 20px';x.append(par(a,b),ic('seta','seta'));x.onclick=()=>{D.close();f()};return x}));D.showModal();$('jT').focus()};
 
 // ---------- só na versão fora do Claude. Backup, instalação, taxas do Banco Central e arquivos recebidos
 document.querySelector('.mar').hidden=true;
-const salvaBackup=async()=>{const f=new File([JSON.stringify(claude.backup())],`patrimonio-${iso(hoje())}.json`,{type:'application/json'});
+const salvaBackup=async()=>{const f=new File([JSON.stringify(await claude.backup())],`patrimonio-${iso(hoje())}.json`,{type:'application/json'});
   try{if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'Backup do patrimônio'});else{const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2e4)}
     guarda('pat-salvo',Date.now());mostra();avisa('Backup salvo. Guarde o arquivo em um lugar seu, como o Google Drive.')}catch(e){if(e?.name!=='AbortError')avisa('Não deu para salvar o backup.')}};
 const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
 // o backup também pode vir como texto copiado. PAT1 é o mesmo conteúdo comprimido
 const leTexto=async t=>{t=String(t||'').trim();if(t.startsWith('{'))return JSON.parse(t);const m=/PAT1\.([\w-]+)/.exec(t.replace(/\s+/g,''));if(!m)throw Error('formato');
   const b=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())};
-const restauraTexto=async t=>{const antes=claude.restaura(await leTexto(t));if(Object.keys(antes.dados.registros).length)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)};
+const restauraDe=async(o,s)=>{const antes=await claude.restaura(o,s);if(antes)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)};
+const restauraTexto=async t=>{const o=await leTexto(t);try{await restauraDe(o)}catch(e){if(e?.message!=='senha')throw e;dCola.close();abreSenha('backup',o)}};
 const restauraBackup=async a=>{try{await restauraTexto(await a.text())}catch{avisa('Esse arquivo não é um backup deste app.')}};
 const dCola=el('dialog'),fCola=el('form'),tCola=el('textarea'),eCola=el('p','erro','Esse texto não é um backup deste app. Copie de novo, do começo ao fim.');dCola.id='dCola';fCola.noValidate=true;tCola.id='tCola';tCola.rows=5;tCola.autocomplete='off';tCola.spellcheck=false;tCola.style.cssText='width:100%;border:1.5px solid var(--cinza);border-radius:14px;padding:12px 14px;background:var(--bg);font:500 15px/1.4 inherit;resize:none';eCola.hidden=true;eCola.setAttribute('role','alert');
 {const h=el('h2','','Colar backup'),l=el('label','','Texto do backup'),b=el('div','bts'),ok=el('button','bt','Carregar'),no=el('button','bt fio','Cancelar');h.tabIndex=-1;h.id='colT';dCola.setAttribute('aria-labelledby','colT');l.append(tCola);no.type='button';no.onclick=()=>dCola.close();b.append(ok,no);fCola.append(h,el('p','','Toque no campo, segure e escolha Colar.'),l,eCola,b);dCola.append(fCola);document.body.append(dCola)}
@@ -630,6 +631,37 @@ ganchos.push(()=>{cInst.hidden=!R.length||instalado()||!!pega('pat-inst',0)||!(c
 const zero=el('div','bts');zero.style.marginTop='14px';{const l=el('label','bt','Restaurar backup');l.htmlFor='fBack';l.style.cssText='background:var(--lima);color:#00392f';l.prepend(ic('abrir'));const c=el('button','bt','Colar');c.type='button';c.style.cssText='background:var(--topo2);color:#fff';c.onclick=colaBackup;zero.append(l,c)}$('tSub').after(zero);
 ganchos.push(()=>{zero.hidden=R.length>0});
 
+// senha do app
+const SN=claude.senha, dSen=el('dialog'), fSen=el('form'), CS={}, ERS=el('p','erro'), tSen=el('h2'), pSen=el('p'), oSen=el('button','bt'), vSen=el('button','lk','Mostrar senha');let modoS='cria', backS=null;
+dSen.id='dSen';fSen.noValidate=true;tSen.id='senT';tSen.tabIndex=-1;dSen.setAttribute('aria-labelledby','senT');ERS.setAttribute('role','alert');vSen.type='button';
+{const u=el('input'),b=el('div','bts'),no=el('button','bt fio','Cancelar');u.name='username';u.autocomplete='username';u.value='Patrimônio';u.hidden=true;fSen.append(tSen,pSen,u);
+  for(const[k,a]of[['atual','current-password'],['nova','new-password'],['repete','new-password']]){const l=el('label'),t=el('span'),c=el('span','cx'),i=el('input');i.type='password';i.id='sen-'+k;i.autocomplete=a;l.htmlFor=i.id;c.append(i);l.append(t,c);CS[k]={l,t,i};fSen.append(l)}
+  no.type='button';no.onclick=()=>dSen.close();b.append(oSen,no);fSen.append(vSen,ERS,b);dSen.append(fSen);document.body.append(dSen)}
+const MODOS={cria:['Criar senha','O app passa a pedir essa senha para abrir, e os backups saem protegidos por ela. Não há como recuperar, então guarde bem.',['nova','repete'],'Criar senha'],troca:['Trocar senha','Os backups antigos continuam com a senha que tinham.',['atual','nova','repete'],'Trocar'],tira:['Desligar senha','Seus números voltam a ficar abertos para quem usar este celular.',['atual'],'Desligar'],backup:['Senha do backup','Este backup está protegido. Digite a senha que o app tinha quando ele foi salvo.',['atual'],'Abrir']};
+const mostraS=v=>{for(const k in CS)CS[k].i.type=v?'text':'password';vSen.textContent=v?'Esconder senha':'Mostrar senha'};vSen.onclick=()=>mostraS(CS.nova.i.type==='password');
+const abreSenha=(m,o)=>{modoS=m;backS=o;const[t,p,c,b]=MODOS[m];tSen.textContent=t;pSen.textContent=p;oSen.textContent=b;ERS.hidden=true;mostraS(false);for(const k in CS){CS[k].l.hidden=!c.includes(k);CS[k].i.value=''}CS.atual.t.textContent=m==='backup'?'Senha':'Senha atual';CS.nova.t.textContent=m==='cria'?'Senha':'Senha nova';CS.repete.t.textContent='Repita a senha';dSen.showModal();CS[c[0]].i.focus()};
+fSen.onsubmit=async e=>{e.preventDefault();const v=k=>CS[k].i.value,er=(t,k)=>{ERS.textContent=t;ERS.hidden=false;CS[k].i.focus()},m=modoS;ERS.hidden=true;
+  if((m==='cria'||m==='troca')){if(v('nova').length<6)return er('Use pelo menos 6 caracteres.','nova');if(v('nova')!==v('repete'))return er('As duas senhas estão diferentes.','repete')}
+  if(oSen.disabled)return;const t=oSen.textContent;oSen.disabled=true;oSen.textContent='Aguarde';
+  try{if(m==='backup'){try{await restauraDe(backS,v('atual'))}catch{er('Senha errada.','atual')}return}
+    if(m!=='cria'&&!await SN.confere(v('atual')))return er('Senha errada.','atual');
+    if(m==='tira'){await SN.tira();dSen.close();mostra();return avisa('Senha desligada')}
+    await SN.cria(v('nova'));dSen.close();mostra();avisa(m==='cria'?'Senha criada':'Senha trocada');if(m==='cria'&&await SN.podeDigital())menuS([['Usar a digital','Abre o app com um toque no sensor',ligaD]],'Abrir com a digital','A senha continua valendo.','Agora não')
+  }catch{er('Não deu para salvar. Nada mudou.',m==='cria'?'nova':'atual')}finally{oSen.disabled=false;oSen.textContent=t}};
+const ligaD=async()=>{try{await SN.ligaDigital();avisa('Digital ligada')}catch(e){avisa(e?.message==='semprf'?'Este celular não oferece a digital para sites. Use a senha.':e?.name==='NotAllowedError'?'A digital não foi confirmada.':'Não deu para ligar a digital.')}};
+const dMen=el('dialog'), menuS=(L,t,p,f)=>{const d=el('div','folheto'),h=el('h2','',t),l=el('div','linhas'),b=el('div','bts'),x=el('button','bt fio',f||'Fechar');h.id='menT';h.tabIndex=-1;x.type='button';x.onclick=()=>dMen.close();b.append(x);
+  l.append(...L.map(([a,s,g])=>{const y=el('button');y.type='button';y.style.gridTemplateColumns='minmax(0,1fr) 20px';y.append(par(a,s),ic('seta','seta'));y.onclick=()=>{dMen.close();g()};return y}));d.append(h);if(p)d.append(el('p','',p));d.append(l,b);dMen.replaceChildren(d);dMen.showModal();h.focus()};
+dMen.id='dMen';dMen.setAttribute('aria-labelledby','menT');document.body.append(dMen);
+const ajusteS=async()=>{if(!SN.ligada())return abreSenha('cria');const L=[['Trocar senha','Pede a senha atual',()=>abreSenha('troca')]];
+  if(SN.digital())L.push(['Não usar mais a digital','Fica só a senha',async()=>{await SN.tiraDigital();avisa('Digital desligada')}]);else if(await SN.podeDigital())L.push(['Usar a digital','Abre o app com um toque no sensor',ligaD]);
+  L.push(['Desligar senha','Pede a senha atual',()=>abreSenha('tira')]);menuS(L,'Senha do app','O app pede a senha ao abrir e depois de 5 minutos fora da tela.')};
+maisAjustes.push(()=>['Senha do app',SN.ligada()?'Ligada'+(SN.digital()?', com digital':''):'Desligada',ajusteS]);
+addEventListener('pat-falhou',()=>avisa('Este aparelho não deixou guardar. Faça um backup.'));
+notas.cdi=()=>{const t=pega('pat-taxas',0);return t?`, conferido em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''};
+// convite para proteger, depois que a instalação se resolveu
+const cSen=el('div','convite');cSen.id='cSen';cSen.hidden=true;{const b=el('div','bts'),s=el('button','bt','Criar senha'),n=el('button','lk','Agora não');s.type=n.type='button';s.style.margin='0';s.onclick=()=>abreSenha('cria');n.onclick=()=>{guarda('pat-semsenha',1);mostra()};b.append(s,n);cSen.append(el('h2','','Proteja com senha'),el('p','','Com ela, nem quem pegar seu celular desbloqueado vê seus números.'),b);cInst.after(cSen)}
+ganchos.push(()=>{cSen.hidden=!R.length||SN.ligada()||!!pega('pat-semsenha',0)||!cInst.hidden||!(esperou||instalado()||pega('pat-inst',0))});
+
 const botaoLinha=(t,s,f,n)=>{const a=linhaLink('info',t,s,'#resumo',n);a.onclick=e=>{e.preventDefault();f()};return a};
 maisAvisos.push(()=>{const s=pega('pat-salvo',0),m=pega('pat-mudou',0);return m>s&&Date.now()-s>30*864e5&&botaoLinha('Faça um backup','Seus dados só existem neste aparelho',salvaBackup,'abrir')});
 maisAjustes.push(()=>convite&&!instalado()&&['Instalar na tela inicial','Abre com um toque e funciona sem internet',instala]);
@@ -651,7 +683,7 @@ const taxasBC=async()=>{if(!temC||navigator.onLine===false||Date.now()-pega('pat
 const recebe=async F=>{const e=n=>F.filter(f=>f.name.toLowerCase().endsWith(n)),j=e('.json'),c=e('.csv'),x=F.filter(f=>!j.includes(f)&&!c.includes(f));if(j.length)return restauraBackup(j[0]);if(c.length)await leExtratos(c);if(x.length){if(!an)return avisa('Registre dois totais ou restaure um backup antes de abrir a planilha.');await leArquivosB3(x)}};
 let partiu=false;ganchos.push(()=>{if(partiu||!temR||!temC||!temX)return;partiu=true;setTimeout(async()=>{
   const q=new URLSearchParams(location.search);if(location.search)history.replaceState(null,'',location.pathname+location.hash);
-  if(sessionStorage.getItem('pat-volta')){sessionStorage.removeItem('pat-volta');const a=sessionStorage.getItem('pat-antes');sessionStorage.removeItem('pat-antes');avisa('Backup restaurado',a?()=>{claude.restaura(JSON.parse(a));location.reload()}:null)}
+  if(sessionStorage.getItem('pat-volta')){sessionStorage.removeItem('pat-volta');const a=sessionStorage.getItem('pat-antes');sessionStorage.removeItem('pat-antes');avisa('Backup restaurado',a?()=>{claude.desfaz(JSON.parse(a));location.reload()}:null)}
   if(q.get('acao')==='registrar')abre();
   if(q.has('recebido')&&self.caches){const k=await caches.open('pat-recebidos'),F=[];for(const r of await k.keys()){const v=await k.match(r);F.push(new File([await v.blob()],decodeURIComponent(v.headers.get('x-nome')||'arquivo')));await k.delete(r)}if(F.length)await recebe(F)}
   taxasBC()},60)});
