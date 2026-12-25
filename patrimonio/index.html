@@ -50,6 +50,8 @@ svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 <symbol id="i-bom" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7"/></symbol>
 <symbol id="i-ale" viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 11v7M12 6.500h.01"/></symbol>
+<symbol id="i-olho" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-olhonao" viewBox="0 0 24 24"><path d="M4 4l16 16M9.900 5.700A9 9 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.200 7.400A16.500 16.500 0 0 0 2.500 12S6 18.500 12 18.500a9 9 0 0 0 4.300-1.100M10 10a3 3 0 0 0 4.200 4.200"/></symbol>
 <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></symbol>
 </defs></svg>
 
@@ -63,6 +65,7 @@ svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .cru .corpo{display:none}.ver{display:none}.ver.on{display:block;animation:entra .22s ease-out}@keyframes entra{from{opacity:.3;transform:translateY(6px)}}
 .hero{padding:18px var(--g) 24px;display:grid;gap:14px}.hero h1{font-size:clamp(29px,7.6vw,42px);max-width:22ch}.hero .lead{color:var(--suave)}
 .corpo{max-width:760px;margin-inline:auto}.sec{padding:26px 20px 28px;display:grid;gap:16px}.sec+.sec{border-top:8px solid var(--faixa)}.sec>.cab{display:grid;gap:6px}.sec>.cab p,.nota{color:var(--mute);font-size:15px}
+.lp{display:grid;grid-template-columns:minmax(0,1fr) 142px;gap:4px 14px;align-items:center}.lp .nm b{white-space:normal}.lp .cx{min-height:48px}.medida.alvo{grid-column:1/-1;margin:9px 0 3px;width:100%}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--topo2)}.seg button{min-height:42px;border-radius:10px;text-align:center;font-size:14px;font-weight:600;color:var(--suave);line-height:1.2;padding:4px 2px}
 .seg [aria-pressed=true]{background:#fff;color:#00463c}.sec .seg{background:var(--faixa)}.sec .seg button{color:var(--mute)}.sec .seg [aria-pressed=true]{background:light-dark(#fff,#24362f);color:var(--ink);box-shadow:0 1px 3px #0002}
 .barrao{display:flex;gap:3px;height:22px}.barrao i{display:block;min-width:3px;background:var(--cor,var(--c6))}.barrao i:first-child{border-radius:7px 0 0 7px}.barrao i:last-child{border-radius:0 7px 7px 0}.barrao i:only-child{border-radius:7px}
@@ -81,7 +84,7 @@ svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 <a href="#resumo"><svg class="i" aria-hidden="true"><use href="#i-resumo"/></svg>Resumo</a><a href="#desempenho"><svg class="i" aria-hidden="true"><use href="#i-desempenho"/></svg>Desempenho</a><a href="#saude"><svg class="i" aria-hidden="true"><use href="#i-saude"/></svg>Saúde</a><a href="#carteira"><svg class="i" aria-hidden="true"><use href="#i-carteira"/></svg>Carteira</a><a href="#meses"><svg class="i" aria-hidden="true"><use href="#i-meses"/></svg>Meses</a>
 </nav>
 <main>
-<div class="barra verde"><p id="aba">Resumo</p><button class="ic" type="button" id="bAju" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-ajuste"/></svg></button><button class="bt" type="button" id="bReg" disabled><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg>Registrar</button></div>
+<div class="barra verde"><p id="aba">Resumo</p><button class="ic" type="button" id="bOlho" aria-label="Esconder valores"><svg class="i" aria-hidden="true"><use href="#i-olho"/></svg></button><button class="ic" type="button" id="bAju" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-ajuste"/></svg></button><button class="bt" type="button" id="bReg" disabled><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg>Registrar</button></div>
 
 <style>
 #v-resumo .hero{padding-inline:0;gap:0}#v-resumo .hero>*{margin-inline:var(--g)}#tRot{color:var(--suave);font-size:15px}#tTot{font-size:clamp(38px,11.4vw,60px);letter-spacing:-.015em;word-spacing:0;line-height:1.1;white-space:nowrap}#tSub{min-height:48px;margin-top:2px}
@@ -101,7 +104,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
     <div class="seg" id="chips" role="group" aria-label="Período" hidden></div>
   </header>
   <div class="corpo">
-    <section class="sec"><div class="convite" id="cB3" hidden><h2>Abra a planilha da B3</h2><p>Ela libera a carteira, a reserva, a concentração e o quanto você perderia em uma queda. É lida e guardada só neste aparelho.</p><label class="bt" for="fPos"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir planilha</label></div><div class="cab"><h2 id="aH"></h2></div><div class="linhas" id="aL"></div></section>
+    <section class="sec"><div class="convite" id="cFec" hidden style="justify-items:stretch"><h2 id="feH"></h2><p id="feP"></p><div class="linhas" id="feL"></div></div><div class="convite" id="cB3" hidden><h2>Abra a planilha da B3</h2><p>Ela libera a carteira, a reserva, a concentração e o quanto você perderia em uma queda. É lida e guardada só neste aparelho.</p><label class="bt" for="fPos"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir planilha</label></div><div class="cab"><h2 id="aH"></h2></div><div class="linhas" id="aL"></div></section>
     <section class="sec"><div class="cab"><h2 id="oH"></h2><p id="oP"></p></div><div class="barrao" id="oB" aria-hidden="true"></div><dl class="linhas" id="oL"></dl></section>
     <section class="sec"><div class="cab"><h2 id="mH"></h2><p id="mP"></p></div><div class="prog" id="mB" aria-hidden="true"><i></i></div>
       <details class="abre"><summary>Mudar a meta e comparar ritmos</summary><div class="dois" style="margin-top:8px"><label for="mV">Quero chegar a<span class="cx"><span>R$</span><input id="mV" inputmode="decimal" autocomplete="off"></span></label><label for="mT">Rendendo ao ano<span class="cx"><input id="mT" inputmode="decimal" autocomplete="off"><span>%</span></span></label></div><ul class="cen" id="cen" style="margin-top:18px"></ul></details></section>
@@ -109,7 +112,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 </section>
 
 <style>
-.comp{display:grid;gap:14px}.comp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:baseline}.comp b{font-family:"Inter Tight",Inter,sans-serif;font-size:21px;font-weight:700}.comp i{grid-column:1/-1;height:16px;border-radius:0 6px 6px 0;background:var(--cinza);display:block;min-width:3px}.comp .eu i{background:var(--verde)}.comp .neg i{background:var(--cor-ruim)}
+.comp{display:grid;gap:14px}.comp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:baseline}.comp b{font-family:"Inter Tight",Inter,sans-serif;font-size:21px;font-weight:700}.comp .nm b{font:600 16px/1.35 Inter,system-ui,sans-serif}.comp i{grid-column:1/-1;height:16px;border-radius:0 6px 6px 0;background:var(--cinza);display:block;min-width:3px;position:relative;overflow:hidden}.comp i u{position:absolute;inset:0 0 0 auto;background:repeating-linear-gradient(135deg,#fff0 0 3px,var(--bg) 3px 5px)}.comp li{align-items:end}.comp .eu i{background:var(--verde)}.comp .neg i{background:var(--cor-ruim)}
 .pasta{border-top:1px solid var(--fio)}.pastas>.pasta:first-child{border-top:0}.pasta>summary,.folha{display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;gap:0 12px;align-items:center;padding:13px 0;width:100%;min-height:56px}.pasta>summary .seta{transition:transform .15s}.pasta[open]>summary .seta{transform:rotate(90deg)}.pasta .val,.folha .val{text-align:end;font-weight:600;white-space:nowrap}
 .dentro{margin-inline-start:5px;padding-inline-start:17px;border-inline-start:2px solid var(--fio);margin-bottom:12px}.folha{grid-template-columns:minmax(0,1fr) auto;min-height:52px;padding:10px 0}.folha+.folha,.dentro>.pasta+.folha,.dentro>.folha+.pasta{border-top:1px solid var(--fio)}.dentro>.pasta:first-child{border-top:0}.dentro .pasta>summary{grid-template-columns:minmax(0,1fr) auto 18px}.semq>.pasta>summary{grid-template-columns:minmax(0,1fr) auto 18px}
 .div{position:relative;height:8px;grid-column:1/-1;margin-top:8px;display:block}.div i{position:absolute;top:0;height:8px;border-radius:3px;background:var(--verde);min-width:3px}.div i.neg{background:var(--cor-ruim)}.div s{position:absolute;top:-3px;width:1.5px;height:14px;background:var(--mute)}
@@ -121,7 +124,9 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
   <header class="hero verde"><h1 id="dH">Carregando</h1><p class="lead" id="dP"></p><div class="seg" id="chips2" role="group" aria-label="Período"></div></header>
   <div class="corpo">
     <section class="sec"><div class="cab"><h2 id="kH"></h2><p id="kP"></p></div><ul class="comp" id="kL"></ul></section>
-    <section class="sec" id="sGan"><div class="cab"><h2 id="gH"></h2><p id="gP"></p></div><div class="pastas semq" id="gL"></div><div class="bts"><input class="oc" type="file" id="fNeg" multiple><label class="bt fio" for="fNeg"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir Negociação da B3</label></div></section>
+    <section class="sec" id="sGan"><div class="cab"><h2 id="gH"></h2><p id="gP"></p></div><div class="pastas semq" id="gL"></div><div class="bts"><button class="bt" type="button" id="bPre">Digitar preços</button><input class="oc" type="file" id="fNeg" multiple><label class="bt fio" for="fNeg"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir Negociação</label></div>
+      <details class="abre" id="dNeg"><summary>Como baixar a Negociação da B3</summary><div class="vazio" style="padding-top:8px"><ol><li><span>Entre na <a href="https://www.investidor.b3.com.br/">Área do Investidor</a>.</span></li><li><span>Abra Menu, Extratos e Negociação.</span></li><li><span>Escolha o período desde a sua primeira compra.</span></li><li><span>Toque no ícone de baixar e escolha Excel.</span></li><li><span>Volte aqui e toque em Abrir Negociação.</span></li></ol></div></details></section>
+    <section class="sec" id="sIr"><div class="cab"><h2 id="irH"></h2><p id="irP"></p></div><dl class="linhas" id="irL"></dl></section>
     <section class="sec" id="sFre"><div class="cab"><h2 id="qH"></h2><p id="qP"></p></div><div class="barrao" id="qB" aria-hidden="true"></div><dl class="linhas" id="qL"></dl></section>
     <section class="sec"><div class="cab"><h2 id="pH"></h2><p>Toque em um período para corrigir o registro.</p></div><p class="chave"><span><i></i>Rendeu por mês</span><span><u></u>CDI por mês</span></p><div class="caixa" id="obs" hidden><b></b><p></p><button class="lk" type="button" id="bObs"></button></div><ol class="per" id="per"></ol><div class="bts"><button class="bt fio" type="button" id="bMais" hidden></button><button class="lk" type="button" data-abre="dMet">Como as contas são feitas</button></div></section>
   </div>
@@ -140,7 +145,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
   <div class="corpo">
     <section class="sec"><div class="cab"><h2>O que foi conferido</h2><p>Toque em um ponto para ver a conta e a regra usada.</p></div><div id="sL"></div></section>
     <section class="sec" id="sQue"><div class="cab"><h2 id="wH"></h2><p id="wP"></p></div><ul class="queda" id="wL"></ul></section>
-    <section class="sec" id="sLiq"><div class="cab"><h2 id="lH"></h2><p id="lP"></p></div><div class="barrao" id="lB" aria-hidden="true"></div><dl class="linhas" id="lL"></dl><h3 id="lV" style="font-size:17px">Vencimentos dos CDBs, por ano</h3><ol class="colu" id="lC"></ol></section>
+    <section class="sec" id="sLiq"><div class="cab"><h2 id="lH"></h2><p id="lP"></p></div><div class="barrao" id="lB" aria-hidden="true"></div><dl class="linhas" id="lL"></dl><h3 id="lV" style="font-size:17px">Vencimentos dos CDBs, por ano</h3><ol class="colu" id="lC"></ol><h3 id="lNt" style="font-size:17px">Próximos a vencer</h3><dl class="linhas" id="lN"></dl></section>
     <section class="sec falta" hidden></section>
   </div>
 </section>
@@ -149,6 +154,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
   <header class="hero verde"><h1 id="bH">Carregando</h1><p class="lead" id="bP"></p></header>
   <div class="corpo">
     <section class="sec larga" id="sPas"><div class="barrao" id="bB" aria-hidden="true"></div><div class="seg" id="bVis" role="group" aria-label="Organizar por"></div><p class="nota" id="bN" hidden></p><div class="pastas" id="bL"></div></section>
+    <section class="sec larga" id="sPla"><div class="cab"><h2 id="plH"></h2><p id="plP"></p></div><label id="plA" for="plV" class="lp"><span class="nm"><b>Dinheiro novo</b><small>O app divide entre o que está abaixo do plano.</small></span><span class="cx"><span>R$</span><input id="plV" inputmode="decimal" autocomplete="off"></span></label><dl class="linhas" id="plL"></dl><div class="bts"><button class="bt fio" type="button" id="bPla"></button></div></section>
     <section class="sec larga falta" hidden></section>
     <section class="sec larga" id="sArq"><div class="cab"><h2>Planilha da B3</h2><p id="aqP"></p></div><div class="bts"><input class="oc" type="file" id="fPos" multiple><label class="bt" for="fPos"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir planilha nova</label><label for="bD" id="bDl" class="cx" style="font-size:16px"><span>Ver o dia</span><select id="bD" style="border:0;background:none;font-weight:600;min-height:44px"></select></label><button class="bt txt" type="button" id="bApPos">Apagar este dia</button></div></section>
   </div>
@@ -176,7 +182,7 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
   <h2 id="fT" tabindex="-1">Registrar total</h2>
   <div class="par"><label for="fData">Data<input type="date" id="fData" min="2025-01-02"></label><label for="fTotal">Patrimônio total<span class="cx"><span>R$</span><input id="fTotal" inputmode="decimal" autocomplete="off"></span></label></div>
   <div class="par" style="grid-template-columns:none;gap:4px"><button class="lk" type="button" id="bUsaB3" hidden></button><input class="oc" type="file" id="fB3"><label class="lk" for="fB3">Somar por uma planilha nova da B3</label>
-    <div id="b3" hidden style="display:grid;gap:12px"><dl class="linhas" id="b3L"></dl><label for="fFora">Fora da B3<span class="cx"><span>R$</span><input id="fFora" inputmode="decimal" autocomplete="off" placeholder="0"></span><small>Caixinha, conta corrente, saldo parado na corretora e cripto.</small></label></div></div>
+    <div id="b3" hidden style="display:grid;gap:12px"><dl class="linhas" id="b3L"></dl><label for="fFora">Caixinhas e contas<span class="cx"><span>R$</span><input id="fFora" inputmode="decimal" autocomplete="off" placeholder="0"></span><small>Saldo que não aparece na B3 e sai na hora.</small></label><div class="dois"><label for="fCri">Cripto<span class="cx"><span>R$</span><input id="fCri" inputmode="decimal" autocomplete="off" placeholder="0"></span></label><label for="fOut">Outros fora da B3<span class="cx"><span>R$</span><input id="fOut" inputmode="decimal" autocomplete="off" placeholder="0"></span></label></div></div></div>
   <details class="abre" id="fFluxo"><summary id="fSum">Entrou dinheiro novo no período</summary><div class="par" style="padding-top:8px">
     <label for="fAporte">Veio de fora<span class="cx"><span>R$</span><input id="fAporte" inputmode="text" autocomplete="off" placeholder="0"></span><small>Aporte ou presente. Negativo se saiu.</small></label>
     <label for="fDia">Dia em que entrou<input type="date" id="fDia"><small>Opcional. Deixa a conta exata.</small></label>
@@ -189,6 +195,8 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
   <h2 id="pT" tabindex="-1">Planilha lida</h2><p id="pR"></p>
   <dl class="linhas" id="pL"></dl><p id="pA" hidden></p>
   <label for="pD">Posição de que dia<input type="date" id="pD" min="2024-06-03"><small id="pDs"></small></label>
+  <label class="mar chk" for="pReg"><input type="checkbox" id="pReg"><span>Registrar o total deste dia<small id="pRegS"></small></span></label>
+  <div id="pFora" class="par" style="grid-template-columns:none"><label for="pLiv">Caixinhas e contas<span class="cx"><span>R$</span><input id="pLiv" inputmode="decimal" autocomplete="off" placeholder="0"></span><small>Saldo que não aparece na B3 e sai na hora.</small></label><div class="dois"><label for="pCri">Cripto<span class="cx"><span>R$</span><input id="pCri" inputmode="decimal" autocomplete="off" placeholder="0"></span></label><label for="pOut">Outros fora da B3<span class="cx"><span>R$</span><input id="pOut" inputmode="decimal" autocomplete="off" placeholder="0"></span></label></div><details class="abre" id="pMais"><summary>Entrou dinheiro novo de fora</summary><label for="pAp" style="padding-top:8px">Aporte ou presente<span class="cx"><span>R$</span><input id="pAp" inputmode="text" autocomplete="off" placeholder="0"></span><small>Sem contar sua renda, que o app já soma. Negativo se saiu.</small></label></details><p id="pTot" style="color:var(--ink);font-weight:600" role="status"></p></div>
   <label class="mar" for="pS"><input type="checkbox" id="pS" checked><span>Guardar só neste aparelho<small>Desmarque para ver nos seus outros aparelhos. Aí a lista fica na sua conta e o Claude consegue ler se você pedir.</small></span></label>
   <p class="erro" id="pE" role="alert" hidden></p>
   <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
@@ -199,9 +207,27 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
 </div></dialog>
 <dialog id="dAt" aria-labelledby="tT"><form id="fAt" novalidate>
   <h2 id="tT" tabindex="-1"></h2><p id="tP"></p><dl class="linhas" id="tL"></dl>
-  <div class="par" id="tC"><label for="tV"><span id="tVl"></span><span class="cx"><span>R$</span><input id="tV" inputmode="decimal" autocomplete="off"></span></label><label for="tD" id="tDl">Comprado em<input type="date" id="tD"></label></div><p id="tN"></p>
+  <div class="par" id="tC"><label for="tV" id="tVb"><span id="tVl"></span><span class="cx"><span>R$</span><input id="tV" inputmode="decimal" autocomplete="off"></span></label><label for="tD"><span id="tDt">Comprado em</span><input type="date" id="tD"></label></div><p id="tN"></p>
   <p class="erro" id="tE" role="alert" hidden></p>
   <div class="bts"><button class="bt" type="submit" id="tS">Salvar</button><button class="bt fio" type="button" data-fecha>Fechar</button></div>
+</form></dialog>
+<dialog id="dFora" aria-labelledby="oT"><form id="fmFora" novalidate>
+  <h2 id="oT" tabindex="-1">O que está fora da B3</h2><p id="oP2"></p>
+  <div class="par"><label for="oCri">Quanto é cripto<span class="cx"><span>R$</span><input id="oCri" inputmode="decimal" autocomplete="off" placeholder="0"></span></label><label for="oOut">Quanto é outro investimento<span class="cx"><span>R$</span><input id="oOut" inputmode="decimal" autocomplete="off" placeholder="0"></span></label></div><p id="oS" role="status" style="color:var(--ink);font-weight:600"></p>
+  <p class="erro" id="oE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
+</form></dialog>
+<dialog id="dPla" aria-labelledby="paT"><form id="fmPla" novalidate>
+  <h2 id="paT" tabindex="-1">Meu plano</h2><p>Quanto você quer em cada tipo, em % do patrimônio. Começa com o que você tem hoje. O app não sugere valores.</p>
+  <div class="par" id="paL" style="grid-template-columns:none;gap:12px"></div><p id="paS" role="status" style="color:var(--ink);font-weight:600"></p>
+  <p class="erro" id="paE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button><button class="bt txt" type="button" id="bPaX">Apagar plano</button></div>
+</form></dialog>
+<dialog id="dPre" aria-labelledby="prT"><form id="fmPre" novalidate>
+  <h2 id="prT" tabindex="-1">Preços que faltam</h2><p>Copie o preço médio do app da corretora. Se tem o mesmo ativo em duas, use a média das duas. Pode deixar algum vazio.</p>
+  <div class="par" id="prL" style="grid-template-columns:none;gap:12px"></div>
+  <p class="erro" id="prE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
 </form></dialog>
 <dialog id="dMes" aria-labelledby="mesT"><form id="fMes" novalidate>
   <h2 id="mesT" tabindex="-1"></h2>
@@ -234,7 +260,7 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
     <li>Renda da semana, mais a bolsa, menos os gastos que saíram da Nubank.</li>
     <li>A bolsa cai em outro banco e soma à parte. Quando passa pela Nubank, não é contada de novo.</li>
     <li>Repasse sai dos dois lados. O dinheiro que você recebe à parte e o pagamento feito com ele se anulam.</li>
-    <li>Os outros Pix recebidos entram como extras.</li>
+    <li>Quando alguém te manda dinheiro para pagar uma conta, ele abate o gasto daquele mês. Só entra como gasto o que saiu do seu bolso. Se passar do gasto, a sobra conta como renda.</li>
     <li>Não contam como gasto caixinha, fundo, BDR, cripto e transferência para conta no seu nome.</li>
     <li>Dia sem extrato usa a renda menos o gasto médio dos últimos 3 meses lidos.</li>
     <li>Gasto pago por outro banco não aparece aqui, então o guardado real pode ser menor.</li></ul></section>
@@ -244,7 +270,14 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
     <li><a href="https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&amp;dataInicial=18/09/2025&amp;dataFinal=23/12/2026">CDI diário</a> do Banco Central, série 12, conferido até 23/12/2026.</li>
     <li><a href="https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/2013-agencia-de-noticias/releases/49019-ipca-fica-em-0-36-em-novembro">IPCA</a> do IBGE até novembro de 2026. No mês sem dado, vale a média dos últimos 12.</li>
     <li>Com internet, o app consulta CDI e IPCA no Banco Central sozinho. Ele só pergunta a taxa e não envia nenhum dado seu.</li>
-    <li>Valores antes do imposto de renda.</li></ul></section>
+    <li>O percentual do CDI compara valores antes do imposto. A comparação com a inflação usa o ganho depois do imposto.</li></ul></section>
+  <section><h3>Imposto de renda</h3><ul>
+    <li>CDB e Tesouro pagam 22,5% do ganho até 180 dias, 20% até 360, 17,5% até 720 e 15% depois. <a href="https://www.planalto.gov.br/ccivil_03/_Ato2004-2006/2004/Lei/L11033compilado.htm">Lei 11.033</a>, artigo 1º. Antes de 30 dias há também IOF.</li>
+    <li>Ação, BDR e ETF pagam 15% do ganho, e o prejuízo de um abate o ganho do outro. Vendas de ações de até R$ 20 mil no mês são isentas, artigo 3º. BDR e ETF não têm essa isenção.</li>
+    <li>LCI e LCA são isentas. As emitidas a partir de 2027 pagam 5%, pela <a href="https://www12.senado.leg.br/noticias/materias/2026/12/16/sancionada-taxacao-de-big-techs-e-de-investimentos-hoje-isentos">Lei 15.588</a>.</li>
+    <li>No CDI, o imposto usa a alíquota do tamanho do período.</li>
+    <li>Do ganho do período, só entra o imposto do que rendeu dentro dele. O que você já vendeu e o que está fora da B3 ficam sem essa conta.</li>
+    <li>No Tesouro Selic sem data de compra, o app acha o tempo pelo tamanho do ganho.</li></ul></section>
   <section><h3>CDBs da planilha da B3</h3><ul>
     <li>A B3 mostra o preço do CDB pelo contrato do banco, desde a emissão. Dividindo pelo preço de emissão, sai a taxa do contrato.</li>
     <li>Quem compra com desconto no mercado secundário ganha mais que o contrato. A taxa para você é a que leva do valor pago até o valor no vencimento, com o CDI de hoje parado.</li>
@@ -252,7 +285,10 @@ form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) 
     <li>A planilha não traz a data. O app acha o dia em que as taxas dos CDBs fecham redondas.</li></ul></section>
   <section><h3>Quedas simuladas</h3><ul>
     <li>Bolsa com queda de 29,9%, igual a <a href="https://www.infomoney.com.br/mercados/ibovespa-fecha-o-mes-com-queda-de-30-e-tem-pior-trimestre-da-historia-dolar-sobe-16-em-marco/">março de 2020</a> para o Ibovespa.</li>
-    <li>Títulos do Tesouro recalculados com juro 1 ponto maior, pagamento por pagamento. A mesma conta previu alta de 22,6% no Renda+ 2065 em 05/10/2026. A <a href="https://enzovilarta.substack.com/p/vendi-o-renda-2065">alta real</a> foi de 22,5%.</li></ul></section>
+    <li>Títulos do Tesouro recalculados com juro 1 ponto maior, pagamento por pagamento. A mesma conta previu alta de 22,6% no Renda+ 2065 em 05/10/2026. A <a href="https://enzovilarta.substack.com/p/vendi-o-renda-2065">alta real</a> foi de 22,5%.</li>
+    <li>Cripto com queda de 64,2%, igual a <a href="https://dqydj.com/2022-bitcoin-return">2022</a> para o bitcoin em dólar.</li></ul></section>
+  <section><h3>Plano de carteira</h3><ul>
+    <li>As metas são suas. O dinheiro novo vai para o que está abaixo da meta, na proporção do que falta em cada um, sem vender nada.</li></ul></section>
   <section><h3>Convenções desta página</h3><ul>
     <li>O que entra ou sai em um dia já conta no total daquele dia. Aporte sem dia informado entra no meio do período.</li><li>Depois da última taxa conhecida, vale a mesma até você atualizar.</li><li>A projeção da meta mantém a taxa fixa. Serve para comparar cenários, não para prever.</li><li>Nada aqui é recomendação de investimento.</li></ul></section>
   <section><h3>Todos os números do período, em reais</h3><div class="scroll"><table id="tab"><thead><tr><th>Data</th><th>Total</th><th>Aporte</th><th>Guardou</th><th>Rendeu</th><th>No CDI</th></tr></thead><tbody></tbody></table></div></section>
