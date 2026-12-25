@@ -1,0 +1,24 @@
+{
+  "id": "/patrimonio/",
+  "name": "Patrimônio",
+  "short_name": "Patrimônio",
+  "description": "Desempenho e saúde do seu patrimônio, com os dados guardados só no aparelho.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#003f35",
+  "theme_color": "#003f35",
+  "icons": [
+    {"src": "icone-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icone-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icone-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [{"name": "Registrar total", "url": "./?acao=registrar", "icons": [{"src": "icone-192.png", "sizes": "192x192"}]}],
+  "share_target": {
+    "action": "./receber",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {"files": [{"name": "arquivos", "accept": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx", "text/csv", "text/comma-separated-values", "application/csv", ".csv", "application/json", ".json"]}]}
+  }
+}

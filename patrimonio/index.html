@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Patrimônio</title>
+<meta name="description" content="Desempenho e saúde do seu patrimônio, com os dados guardados só no aparelho.">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.bcb.gov.br; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#003f35">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}@font-face{font-family:"Inter Tight";src:url(inter-tight.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--g:max(20px,calc(50vw - 360px));
+  --topo:light-dark(#003f35,#022a23);--topo2:light-dark(#0f5548,#0d3d34);--lima:#d9f59f;--suave:#b7d8cd;--alerta:#ffb4a3;
+  --bg:light-dark(#fff,#0c1613);--faixa:light-dark(#eef3f0,#060d0b);--alto:light-dark(#f4f7f5,#14211d);--ink:light-dark(#10211c,#e8f1ed);--mute:light-dark(#54665f,#a0b5ad);--fio:light-dark(#dde6e1,#263832);
+  --verde:light-dark(#00704f,#38c698);--ruim:light-dark(#bb3019,#ff9280);--cor-ruim:light-dark(#e4573f,#f06a54);--cinza:light-dark(#b4c3bc,#45584f);
+  --bomf:light-dark(#dcf2e6,#11362a);--alef:light-dark(#ffe9c2,#3d2c0c);--ale:light-dark(#824800,#ffc670);
+  --c1:light-dark(#00795a,#2fae85);--c2:light-dark(#e39a26,#d98a1c);--c3:light-dark(#2a6fdb,#4d8df0);--c4:light-dark(#cf4f7e,#cf62a0);--c5:light-dark(#7d6be0,#9585f0);--c6:light-dark(#9aaba3,#6d8279)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}html:has(dialog[open]){overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3,.gr{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.004em;word-spacing:.03em;line-height:1.14;margin:0;text-wrap:balance}
+h2{font-size:23px}p,dl,dd,ol,ul{margin:0}ol,ul{padding:0;list-style:none}p{text-wrap:pretty;max-width:62ch}a{color:var(--verde);font-weight:600}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:start}
+svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--verde);outline-offset:2px}.verde :focus-visible{outline-color:var(--lima)}
+.bt{min-height:48px;padding:0 20px;border-radius:999px;font-weight:600;background:var(--verde);color:light-dark(#fff,#04241b);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.bt.fio{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--cinza)}.bt.txt{background:none;color:var(--ruim);padding:0 6px}
+.lk{min-height:44px;font-weight:600;color:var(--verde);text-decoration:underline;text-underline-offset:3px}
+.oc{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.oc:focus-visible+label{outline:3px solid var(--verde);outline-offset:3px}
+.bts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="cru">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-resumo" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-desempenho" viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8M15 7h5v5"/></symbol>
+<symbol id="i-saude" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></symbol>
+<symbol id="i-carteira" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.500 6H9l2 2.500h8.500A1.500 1.500 0 0 1 21 10v7.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/></symbol>
+<symbol id="i-meses" viewBox="0 0 24 24"><path d="M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 11h16M8 3.500V8M16 3.500V8"/></symbol>
+<symbol id="i-ajuste" viewBox="0 0 24 24"><path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.500" cy="8" r="2.500"/><circle cx="9.500" cy="16" r="2.500"/></symbol>
+<symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-seta" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-bom" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7"/></symbol>
+<symbol id="i-ale" viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><path d="M12 11v7M12 6.500h.01"/></symbol>
+<symbol id="i-abrir" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></symbol>
+</defs></svg>
+
+<style>
+.abas{position:fixed;inset:auto 0 0;z-index:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--fio);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.abas strong,.abas .bt{display:none}.abas a{display:grid;justify-items:center;gap:2px;padding:4px 0;color:var(--mute);text-decoration:none;font-size:clamp(11px,3.1vw,13px);font-weight:500;line-height:1.3;border-radius:12px}
+.abas a svg{width:52px;height:28px;padding:3px 0;border-radius:999px}.abas a[aria-current]{color:var(--verde);font-weight:600}.abas a[aria-current] svg{background:var(--bomf)}
+.app{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.verde{background:var(--topo);color:#fff}.barra{display:flex;align-items:center;gap:8px;padding:14px var(--g) 0}.barra p{flex:1;max-width:none;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--suave)}
+.barra .bt{min-height:44px;background:var(--lima);color:#00392f;padding:0 16px 0 12px}.barra .ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--topo2)}
+.cru .corpo{display:none}.ver{display:none}.ver.on{display:block;animation:entra .22s ease-out}@keyframes entra{from{opacity:.3;transform:translateY(6px)}}
+.hero{padding:18px var(--g) 24px;display:grid;gap:14px}.hero h1{font-size:clamp(29px,7.6vw,42px);max-width:22ch}.hero .lead{color:var(--suave)}
+.corpo{max-width:760px;margin-inline:auto}.sec{padding:26px 20px 28px;display:grid;gap:16px}.sec+.sec{border-top:8px solid var(--faixa)}.sec>.cab{display:grid;gap:6px}.sec>.cab p,.nota{color:var(--mute);font-size:15px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--topo2)}.seg button{min-height:42px;border-radius:10px;text-align:center;font-size:14px;font-weight:600;color:var(--suave);line-height:1.2;padding:4px 2px}
+.seg [aria-pressed=true]{background:#fff;color:#00463c}.sec .seg{background:var(--faixa)}.sec .seg button{color:var(--mute)}.sec .seg [aria-pressed=true]{background:light-dark(#fff,#24362f);color:var(--ink);box-shadow:0 1px 3px #0002}
+.barrao{display:flex;gap:3px;height:22px}.barrao i{display:block;min-width:3px;background:var(--cor,var(--c6))}.barrao i:first-child{border-radius:7px 0 0 7px}.barrao i:last-child{border-radius:0 7px 7px 0}.barrao i:only-child{border-radius:7px}
+.linhas>*{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;align-items:center;padding:13px 0;width:100%}.linhas>*+*{border-top:1px solid var(--fio)}.linhas dt,.linhas dd{display:contents}
+.quad{width:12px;height:12px;border-radius:4px;background:var(--cor,var(--c6))}.linhas b{font-weight:600;white-space:nowrap}.nm b{display:block;font-weight:600;line-height:1.35}.nm small,.sub{display:block;color:var(--mute);font-size:14px;line-height:1.4;font-weight:400}
+.sel{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--faixa);color:var(--mute)}.sel svg{width:21px;height:21px;stroke-width:2.4}.sel.bom{background:var(--bomf);color:var(--verde)}.sel.ale{background:var(--alef);color:var(--ale)}
+.seta{width:20px;height:20px;color:var(--mute)}.ruim{color:var(--ruim)}.verde .ruim{color:var(--alerta)}
+@media(max-width:345px){.barra .bt{font-size:0;gap:0;padding:0 10px}}
+@media(min-width:1000px){:root{--g:44px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);padding:0;min-height:100vh}.abas{position:sticky;inset:0 auto auto;height:100vh;display:flex;flex-direction:column;gap:4px;padding:26px 14px;border:0;border-right:1px solid var(--fio);background:var(--alto)}
+.abas strong{display:block;font-size:21px;padding:0 12px 18px}.abas a{display:flex;gap:12px;padding:0 12px;min-height:48px;align-items:center;font-size:16px}.abas a svg{width:24px;height:24px;padding:0}.abas a[aria-current]{background:var(--bomf)}.abas a[aria-current] svg{background:none}
+.barra{padding-top:22px}.hero{padding-bottom:34px}.corpo{max-width:1180px;margin:0;columns:2;column-gap:56px;padding:10px 44px 60px}.sec{padding:28px 0 22px;break-inside:avoid}.sec+.sec{border-top:0}.sec.larga{column-span:all;max-width:820px}}
+</style>
+<div class="app">
+<nav class="abas" aria-label="Seções"><strong class="gr">Patrimônio</strong>
+<a href="#resumo"><svg class="i" aria-hidden="true"><use href="#i-resumo"/></svg>Resumo</a><a href="#desempenho"><svg class="i" aria-hidden="true"><use href="#i-desempenho"/></svg>Desempenho</a><a href="#saude"><svg class="i" aria-hidden="true"><use href="#i-saude"/></svg>Saúde</a><a href="#carteira"><svg class="i" aria-hidden="true"><use href="#i-carteira"/></svg>Carteira</a><a href="#meses"><svg class="i" aria-hidden="true"><use href="#i-meses"/></svg>Meses</a>
+</nav>
+<main>
+<div class="barra verde"><p id="aba">Resumo</p><button class="ic" type="button" id="bAju" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-ajuste"/></svg></button><button class="bt" type="button" id="bReg" disabled><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg>Registrar</button></div>
+
+<style>
+#v-resumo .hero{padding-inline:0;gap:0}#v-resumo .hero>*{margin-inline:var(--g)}#tRot{color:var(--suave);font-size:15px}#tTot{font-size:clamp(38px,11.4vw,60px);letter-spacing:-.015em;word-spacing:0;line-height:1.1;white-space:nowrap}#tSub{min-height:48px;margin-top:2px}
+#v-resumo .hero .graf{margin:6px 0 0}.graf svg{display:block;width:100%;height:clamp(200px,52vw,320px);touch-action:pan-y;outline:0}.graf svg:focus-visible{outline:2px solid var(--lima);outline-offset:-2px}.graf text{font:13px Inter,system-ui,sans-serif;fill:var(--suave);font-variant-numeric:tabular-nums}
+.leg{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px;color:var(--suave);margin-block:4px 14px}.leg i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-inline-end:7px;vertical-align:middle;background:var(--lima)}.leg span+span i{background:repeating-linear-gradient(90deg,var(--suave) 0 5px,#0000 5px 8px)}
+.convite{background:var(--bomf);border-radius:20px;padding:20px;display:grid;gap:10px;justify-items:start;margin-bottom:10px}.convite p{font-size:15px}.convite .bt{margin-top:4px}.prog{height:12px;border-radius:99px;background:var(--faixa);overflow:hidden}.prog i{display:block;height:100%;border-radius:99px;background:var(--verde)}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}.abre>summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;color:var(--verde)}.abre>summary::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-3px,-1px);transition:transform .15s}.abre[open]>summary::after{transform:rotate(225deg) translate(-3px,-1px)}
+.cen{display:grid;gap:12px;margin-top:10px}.cen li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:15px}.cen b{font-weight:600}.cen i{grid-column:1/-1;height:9px;border-radius:5px;background:var(--cinza)}.cen .eu i{background:var(--verde)}.cen .eu span{font-weight:600}
+.cx{display:flex;align-items:center;gap:8px;border:1.5px solid var(--cinza);border-radius:14px;min-height:52px;padding:0 14px;background:var(--bg);font-size:18px;font-weight:600}.cx:focus-within{border-color:var(--verde);box-shadow:0 0 0 1px var(--verde)}.cx span{color:var(--mute);font-weight:500;font-size:16px}.cx input{border:0;background:none;outline:0;width:100%;padding:0;font-size:18px;font-weight:600}
+.dois{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.dois label{display:grid;gap:6px;font-size:15px;font-weight:600}
+</style>
+<section class="ver" id="v-resumo" aria-labelledby="tTot">
+  <header class="hero verde">
+    <p id="tRot" aria-live="polite">Carregando seus registros</p><h1 class="gr" id="tTot">&nbsp;</h1><p class="lead" id="tSub"></p>
+    <div class="graf" id="fig" hidden><svg id="svg" role="img" tabindex="0"></svg></div>
+    <p class="leg" id="leg" hidden><span><i></i>Seu patrimônio</span><span><i></i>O mesmo dinheiro no CDI</span></p>
+    <div class="seg" id="chips" role="group" aria-label="Período" hidden></div>
+  </header>
+  <div class="corpo">
+    <section class="sec"><div class="convite" id="cB3" hidden><h2>Abra a planilha da B3</h2><p>Ela libera a carteira, a reserva, a concentração e o quanto você perderia em uma queda. É lida e guardada só neste aparelho.</p><label class="bt" for="fPos"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir planilha</label></div><div class="cab"><h2 id="aH"></h2></div><div class="linhas" id="aL"></div></section>
+    <section class="sec"><div class="cab"><h2 id="oH"></h2><p id="oP"></p></div><div class="barrao" id="oB" aria-hidden="true"></div><dl class="linhas" id="oL"></dl></section>
+    <section class="sec"><div class="cab"><h2 id="mH"></h2><p id="mP"></p></div><div class="prog" id="mB" aria-hidden="true"><i></i></div>
+      <details class="abre"><summary>Mudar a meta e comparar ritmos</summary><div class="dois" style="margin-top:8px"><label for="mV">Quero chegar a<span class="cx"><span>R$</span><input id="mV" inputmode="decimal" autocomplete="off"></span></label><label for="mT">Rendendo ao ano<span class="cx"><input id="mT" inputmode="decimal" autocomplete="off"><span>%</span></span></label></div><ul class="cen" id="cen" style="margin-top:18px"></ul></details></section>
+  </div>
+</section>
+
+<style>
+.comp{display:grid;gap:14px}.comp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:baseline}.comp b{font-family:"Inter Tight",Inter,sans-serif;font-size:21px;font-weight:700}.comp i{grid-column:1/-1;height:16px;border-radius:0 6px 6px 0;background:var(--cinza);display:block;min-width:3px}.comp .eu i{background:var(--verde)}.comp .neg i{background:var(--cor-ruim)}
+.pasta{border-top:1px solid var(--fio)}.pastas>.pasta:first-child{border-top:0}.pasta>summary,.folha{display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;gap:0 12px;align-items:center;padding:13px 0;width:100%;min-height:56px}.pasta>summary .seta{transition:transform .15s}.pasta[open]>summary .seta{transform:rotate(90deg)}.pasta .val,.folha .val{text-align:end;font-weight:600;white-space:nowrap}
+.dentro{margin-inline-start:5px;padding-inline-start:17px;border-inline-start:2px solid var(--fio);margin-bottom:12px}.folha{grid-template-columns:minmax(0,1fr) auto;min-height:52px;padding:10px 0}.folha+.folha,.dentro>.pasta+.folha,.dentro>.folha+.pasta{border-top:1px solid var(--fio)}.dentro>.pasta:first-child{border-top:0}.dentro .pasta>summary{grid-template-columns:minmax(0,1fr) auto 18px}.semq>.pasta>summary{grid-template-columns:minmax(0,1fr) auto 18px}
+.div{position:relative;height:8px;grid-column:1/-1;margin-top:8px;display:block}.div i{position:absolute;top:0;height:8px;border-radius:3px;background:var(--verde);min-width:3px}.div i.neg{background:var(--cor-ruim)}.div s{position:absolute;top:-3px;width:1.5px;height:14px;background:var(--mute)}
+.reg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:14px 0;align-items:baseline}.per>li+li{border-top:1px solid var(--fio)}.reg .d{font-weight:600}.reg .d i{font-style:normal;display:inline-block;min-width:34px;padding:1px 6px;margin-inline-end:8px;border-radius:7px;background:var(--faixa);color:var(--mute);font-size:13px;text-align:center;font-weight:600}.reg .t{font-weight:600;text-align:end;white-space:nowrap}.reg .c{color:var(--mute);font-size:14px}.reg .f{font-size:14px;text-align:end;color:var(--mute)}.reg .f.ruim{color:var(--ruim)}
+.reg .b{position:relative;grid-column:1/-1;height:12px;margin:7px 0 5px;display:block}.reg .b i{position:absolute;top:0;height:12px;border-radius:4px;background:var(--verde)}.reg .b i.ruim{background:var(--cor-ruim)}.reg .b i.g{background:var(--cinza);left:0}.reg .b u{position:absolute;top:-4px;width:2.500px;height:20px;background:var(--ink)}.reg .b s{position:absolute;top:-2px;width:1px;height:16px;background:var(--mute)}
+.caixa{background:var(--alef);color:light-dark(#4a2a00,#ffe2b3);border-radius:16px;padding:16px;display:grid;gap:8px;font-size:15px}.caixa b{font-weight:600;font-size:16px}.caixa .lk{color:inherit;justify-self:start}.chave{display:flex;gap:18px;font-size:14px;color:var(--mute)}.chave i{display:inline-block;vertical-align:middle;margin-inline-end:7px;width:14px;height:10px;border-radius:3px;background:var(--verde)}.chave u{display:inline-block;vertical-align:middle;margin-inline-end:7px;width:2.500px;height:16px;background:var(--ink)}
+</style>
+<section class="ver" id="v-desempenho" aria-labelledby="dH">
+  <header class="hero verde"><h1 id="dH">Carregando</h1><p class="lead" id="dP"></p><div class="seg" id="chips2" role="group" aria-label="Período"></div></header>
+  <div class="corpo">
+    <section class="sec"><div class="cab"><h2 id="kH"></h2><p id="kP"></p></div><ul class="comp" id="kL"></ul></section>
+    <section class="sec" id="sGan"><div class="cab"><h2 id="gH"></h2><p id="gP"></p></div><div class="pastas semq" id="gL"></div><div class="bts"><input class="oc" type="file" id="fNeg" multiple><label class="bt fio" for="fNeg"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir Negociação da B3</label></div></section>
+    <section class="sec" id="sFre"><div class="cab"><h2 id="qH"></h2><p id="qP"></p></div><div class="barrao" id="qB" aria-hidden="true"></div><dl class="linhas" id="qL"></dl></section>
+    <section class="sec"><div class="cab"><h2 id="pH"></h2><p>Toque em um período para corrigir o registro.</p></div><p class="chave"><span><i></i>Rendeu por mês</span><span><u></u>CDI por mês</span></p><div class="caixa" id="obs" hidden><b></b><p></p><button class="lk" type="button" id="bObs"></button></div><ol class="per" id="per"></ol><div class="bts"><button class="bt fio" type="button" id="bMais" hidden></button><button class="lk" type="button" data-abre="dMet">Como as contas são feitas</button></div></section>
+  </div>
+</section>
+
+<style>
+.placar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;max-width:420px}.placar i{height:12px;border-radius:4px;background:var(--lima)}.placar i.ale{background:#ffb454}.placar i.sem{background:none;box-shadow:inset 0 0 0 1.5px var(--suave)}
+.ponto{border-top:1px solid var(--fio)}.ponto:first-child{border-top:0}.ponto>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:14px 0;min-height:64px}.ponto>summary .seta{transition:transform .15s}.ponto[open]>summary .seta{transform:rotate(90deg)}.ponto summary b{font-weight:600;display:block}.ponto .mais{padding:0 0 18px 48px;display:grid;gap:10px;font-size:15px}.ponto .mais p+p{color:var(--mute);font-size:14px}
+.medida{position:relative;height:10px;border-radius:5px;background:var(--faixa);margin:4px 0 26px}.medida i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--verde);min-width:4px}.medida.ale i{background:light-dark(#d98200,#ffb454)}.medida u{position:absolute;top:-4px;width:2.500px;height:18px;background:var(--ink)}.medida span{position:absolute;top:16px;font-size:13px;color:var(--mute);white-space:nowrap}
+.colu{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:end;height:150px}.colu li{display:grid;align-content:end;justify-items:center;gap:4px;height:100%;font-size:13px;color:var(--mute)}.colu b{color:var(--ink);font-weight:600;white-space:nowrap}.colu i{width:100%;max-width:58px;border-radius:6px 6px 0 0;background:var(--c1);display:block;min-height:3px}
+.queda{display:grid;gap:18px}.queda li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.queda li>b{font-weight:600;color:var(--ruim);white-space:nowrap}.queda .barrao{grid-column:1/-1;height:16px;margin:6px 0 4px}.queda .barrao i:first-child{background:var(--verde)}.queda .barrao i:last-child{background:var(--cor-ruim)}
+.vazio{display:grid;gap:14px;justify-items:start}.vazio ol{display:grid;gap:10px;counter-reset:n}.vazio li{counter-increment:n;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px}.vazio li::before{content:counter(n);width:30px;height:30px;border-radius:50%;background:var(--bomf);color:var(--verde);font-weight:600;display:grid;place-items:center}
+</style>
+<section class="ver" id="v-saude" aria-labelledby="sH">
+  <header class="hero verde"><h1 id="sH">Carregando</h1><p class="lead" id="sP"></p><div class="placar" id="sB" aria-hidden="true"></div></header>
+  <div class="corpo">
+    <section class="sec"><div class="cab"><h2>O que foi conferido</h2><p>Toque em um ponto para ver a conta e a regra usada.</p></div><div id="sL"></div></section>
+    <section class="sec" id="sQue"><div class="cab"><h2 id="wH"></h2><p id="wP"></p></div><ul class="queda" id="wL"></ul></section>
+    <section class="sec" id="sLiq"><div class="cab"><h2 id="lH"></h2><p id="lP"></p></div><div class="barrao" id="lB" aria-hidden="true"></div><dl class="linhas" id="lL"></dl><h3 id="lV" style="font-size:17px">Vencimentos dos CDBs, por ano</h3><ol class="colu" id="lC"></ol></section>
+    <section class="sec falta" hidden></section>
+  </div>
+</section>
+
+<section class="ver" id="v-carteira" aria-labelledby="bH">
+  <header class="hero verde"><h1 id="bH">Carregando</h1><p class="lead" id="bP"></p></header>
+  <div class="corpo">
+    <section class="sec larga" id="sPas"><div class="barrao" id="bB" aria-hidden="true"></div><div class="seg" id="bVis" role="group" aria-label="Organizar por"></div><p class="nota" id="bN" hidden></p><div class="pastas" id="bL"></div></section>
+    <section class="sec larga falta" hidden></section>
+    <section class="sec larga" id="sArq"><div class="cab"><h2>Planilha da B3</h2><p id="aqP"></p></div><div class="bts"><input class="oc" type="file" id="fPos" multiple><label class="bt" for="fPos"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Abrir planilha nova</label><label for="bD" id="bDl" class="cx" style="font-size:16px"><span>Ver o dia</span><select id="bD" style="border:0;background:none;font-weight:600;min-height:44px"></select></label><button class="bt txt" type="button" id="bApPos">Apagar este dia</button></div></section>
+  </div>
+</section>
+
+<section class="ver" id="v-meses" aria-labelledby="eH">
+  <header class="hero verde"><h1 id="eH">Carregando</h1><p class="lead" id="eP"></p></header>
+  <div class="corpo">
+    <section class="sec larga"><div class="bts"><input class="oc" type="file" id="fExt" accept=".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel" multiple><label class="bt" for="fExt"><svg class="i" aria-hidden="true"><use href="#i-abrir"/></svg>Ler extrato</label><button class="bt fio" type="button" id="bGasto"></button></div><p class="chave" id="mCh"><span><i style="background:var(--cinza)"></i>Gastos</span><span><i></i>Sobrou</span></p><ol class="per" id="mes"></ol><div class="bts"><button class="bt fio" type="button" id="bMeses" hidden></button><button class="lk" type="button" id="bRenda">Mudar minha renda</button></div></section>
+  </div>
+</section>
+</main>
+</div>
+
+<style>
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(100%,520px);max-width:100%;max-height:92%;border-radius:24px;box-shadow:0 20px 60px #0007}dialog::backdrop{background:#021c17c4}dialog.largo{width:min(100%,760px)}
+@media(max-width:600px){dialog{margin:auto auto 0;border-radius:24px 24px 0 0;width:100%}dialog[open]{animation:sobe .22s ease-out}@keyframes sobe{from{transform:translateY(40px);opacity:.4}}}
+form,.folheto{display:grid;gap:16px;padding:24px 20px 26px}form h2,.folheto h2{font-size:25px}form label{display:grid;gap:6px;font-weight:600;font-size:15px}form small{font-weight:400;color:var(--mute);font-size:14px;line-height:1.4}form p,.folheto p{color:var(--mute);font-size:15px}[tabindex="-1"]{outline:0}
+input[type=date],form select{border:1.5px solid var(--cinza);border-radius:14px;min-height:52px;padding:0 14px;background:var(--bg);width:100%;font-size:17px;font-weight:600}.par{display:grid;gap:15px}@media(min-width:460px){.par{grid-template-columns:repeat(2,minmax(0,1fr))}}
+form .linhas>*{padding:9px 0;font-size:15px;grid-template-columns:minmax(0,1fr) auto}.linhas .tot{font-weight:600;border-top:2px solid var(--ink)!important}form label.lk{display:inline-flex;align-items:center;justify-self:start;cursor:pointer}form .mar{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start}.mar input{width:24px;height:24px;margin:0;accent-color:var(--verde)}.mar small{display:block;margin-top:3px}form .abre>summary{font-size:16px}
+.erro{color:var(--ruim)!important;font-weight:600}.met{display:grid;gap:22px}.met h3{font-size:18px;margin-bottom:6px}.met li{padding-inline-start:16px;position:relative;font-size:15px;margin-top:6px}.met li::before{content:"";position:absolute;inset-inline-start:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--cinza)}.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:13px;width:100%}th,td{text-align:end;padding:7px 5px;border-top:1px solid var(--fio);white-space:nowrap}th{border:0;font-weight:600;color:var(--mute)}th:first-child,td:first-child{text-align:start;padding-inline-start:0}
+.aviso{position:fixed;inset-inline:14px;bottom:calc(86px + env(safe-area-inset-bottom,0px));margin-inline:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:14px;box-shadow:0 8px 30px #0006;z-index:5}.aviso .lk{flex:none;color:inherit}@media(min-width:1000px){.aviso{bottom:24px}}
+</style>
+<dialog id="dlg" aria-labelledby="fT"><form id="form" novalidate>
+  <h2 id="fT" tabindex="-1">Registrar total</h2>
+  <div class="par"><label for="fData">Data<input type="date" id="fData" min="2025-01-02"></label><label for="fTotal">Patrimônio total<span class="cx"><span>R$</span><input id="fTotal" inputmode="decimal" autocomplete="off"></span></label></div>
+  <div class="par" style="grid-template-columns:none;gap:4px"><button class="lk" type="button" id="bUsaB3" hidden></button><input class="oc" type="file" id="fB3"><label class="lk" for="fB3">Somar por uma planilha nova da B3</label>
+    <div id="b3" hidden style="display:grid;gap:12px"><dl class="linhas" id="b3L"></dl><label for="fFora">Fora da B3<span class="cx"><span>R$</span><input id="fFora" inputmode="decimal" autocomplete="off" placeholder="0"></span><small>Caixinha, conta corrente, saldo parado na corretora e cripto.</small></label></div></div>
+  <details class="abre" id="fFluxo"><summary id="fSum">Entrou dinheiro novo no período</summary><div class="par" style="padding-top:8px">
+    <label for="fAporte">Veio de fora<span class="cx"><span>R$</span><input id="fAporte" inputmode="text" autocomplete="off" placeholder="0"></span><small>Aporte ou presente. Negativo se saiu.</small></label>
+    <label for="fDia">Dia em que entrou<input type="date" id="fDia"><small>Opcional. Deixa a conta exata.</small></label>
+    <label for="fGuard">Guardei do meu bolso<span class="cx"><span>R$</span><input id="fGuard" inputmode="decimal" autocomplete="off"></span><small id="fGuS"></small></label>
+  </div></details>
+  <p class="erro" id="fErro" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button><button class="bt txt" type="button" id="bApaga">Apagar</button></div>
+</form></dialog>
+<dialog id="dPos" aria-labelledby="pT"><form id="fmPos" novalidate>
+  <h2 id="pT" tabindex="-1">Planilha lida</h2><p id="pR"></p>
+  <dl class="linhas" id="pL"></dl><p id="pA" hidden></p>
+  <label for="pD">Posição de que dia<input type="date" id="pD" min="2024-06-03"><small id="pDs"></small></label>
+  <label class="mar" for="pS"><input type="checkbox" id="pS" checked><span>Guardar só neste aparelho<small>Desmarque para ver nos seus outros aparelhos. Aí a lista fica na sua conta e o Claude consegue ler se você pedir.</small></span></label>
+  <p class="erro" id="pE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
+</form></dialog>
+<dialog id="dRuim" aria-labelledby="xT"><div class="folheto">
+  <h2 id="xT" tabindex="-1">Não consegui ler esse arquivo</h2><p id="xP"></p>
+  <div class="bts"><button class="bt" type="button" id="xC">Copiar nomes das colunas</button><button class="bt fio" type="button" data-fecha>Fechar</button></div>
+</div></dialog>
+<dialog id="dAt" aria-labelledby="tT"><form id="fAt" novalidate>
+  <h2 id="tT" tabindex="-1"></h2><p id="tP"></p><dl class="linhas" id="tL"></dl>
+  <div class="par" id="tC"><label for="tV"><span id="tVl"></span><span class="cx"><span>R$</span><input id="tV" inputmode="decimal" autocomplete="off"></span></label><label for="tD" id="tDl">Comprado em<input type="date" id="tD"></label></div><p id="tN"></p>
+  <p class="erro" id="tE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit" id="tS">Salvar</button><button class="bt fio" type="button" data-fecha>Fechar</button></div>
+</form></dialog>
+<dialog id="dMes" aria-labelledby="mesT"><form id="fMes" novalidate>
+  <h2 id="mesT" tabindex="-1"></h2>
+  <div id="gCampo" class="par" style="grid-template-columns:none"><p>Some débito, Pix, boleto e fatura. Não conte repasse, caixinha, corretora nem transferência para você mesmo.</p><label for="gV"><span id="gVl"></span><span class="cx"><span>R$</span><input id="gV" inputmode="decimal" autocomplete="off"></span><small id="gS"></small></label></div>
+  <div class="par" id="gRenda">
+    <label for="gSem">Por semana<span class="cx"><span>R$</span><input id="gSem" inputmode="decimal" autocomplete="off"></span><small>Conta uma vez por segunda-feira.</small></label>
+    <label for="gBol">Bolsa por mês<span class="cx"><span>R$</span><input id="gBol" inputmode="decimal" autocomplete="off"></span><small>Cai em outro banco, por isso soma à parte.</small></label>
+    <label for="gDes">Bolsa desde<input type="date" id="gDes"></label>
+    <label for="gNom">Meu nome no extrato<span class="cx"><input id="gNom" autocomplete="off"></span><small>Reconhece transferência para você mesmo.</small></label>
+    <label for="gRep" style="grid-column:1/-1">Repasses<span class="cx"><input id="gRep" autocomplete="off"></span><small>Nomes separados por vírgula. Pagamento a eles não conta como gasto. Vale para os extratos que você abrir depois.</small></label>
+  </div>
+  <p class="erro" id="gErro" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
+</form></dialog>
+<dialog id="dCdi" aria-labelledby="cT"><form id="fCdi" novalidate>
+  <h2 id="cT" tabindex="-1">Atualizar o CDI</h2><p id="cP"></p>
+  <div class="par"><label for="cDia">Vale a partir de<input type="date" id="cDia" min="2025-01-02"></label><label for="cTaxa">CDI ao ano<span class="cx"><input id="cTaxa" inputmode="decimal" autocomplete="off"><span>%</span></span></label></div>
+  <p class="erro" id="cErro" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
+</form></dialog>
+<dialog id="dIpca" aria-labelledby="iT"><form id="fIpca" novalidate>
+  <h2 id="iT" tabindex="-1">Atualizar a inflação</h2><p>O <a href="https://www.ibge.gov.br/explica/inflacao.php">IBGE</a> publica o IPCA de cada mês por volta do dia 10 do mês seguinte. Enquanto falta, a conta usa a média dos últimos 12 meses.</p>
+  <label for="iV"><span id="iL"></span><span class="cx"><input id="iV" inputmode="text" autocomplete="off"><span>%</span></span></label>
+  <p class="erro" id="iE" role="alert" hidden></p>
+  <div class="bts"><button class="bt" type="submit">Salvar</button><button class="bt fio" type="button" data-fecha>Cancelar</button></div>
+</form></dialog>
+<dialog id="dAju" aria-labelledby="jT"><div class="folheto"><h2 id="jT" tabindex="-1">Ajustes</h2><div class="linhas" id="jL"></div><div class="bts"><button class="bt fio" type="button" data-fecha>Fechar</button></div></div></dialog>
+<dialog id="dMet" class="largo" aria-labelledby="zT"><div class="folheto"><h2 id="zT" tabindex="-1">Como as contas são feitas</h2><div class="met">
+  <section><h3>Quanto você guardou</h3><ul>
+    <li>Renda da semana, mais a bolsa, menos os gastos que saíram da Nubank.</li>
+    <li>A bolsa cai em outro banco e soma à parte. Quando passa pela Nubank, não é contada de novo.</li>
+    <li>Repasse sai dos dois lados. O dinheiro que você recebe à parte e o pagamento feito com ele se anulam.</li>
+    <li>Os outros Pix recebidos entram como extras.</li>
+    <li>Não contam como gasto caixinha, fundo, BDR, cripto e transferência para conta no seu nome.</li>
+    <li>Dia sem extrato usa a renda menos o gasto médio dos últimos 3 meses lidos.</li>
+    <li>Gasto pago por outro banco não aparece aqui, então o guardado real pode ser menor.</li></ul></section>
+  <section><h3>Rendimento, CDI e inflação</h3><ul>
+    <li>Rendimento é o quanto o total subiu, menos os aportes e menos o que você guardou.</li>
+    <li>O percentual do CDI é o que, aplicado à taxa de cada dia sobre o saldo, os aportes e o que você guardou, termina exatamente no seu último total. É a conta da <a href="https://b3.com.br/pt_br/market-data-e-indices/indices/indices-de-segmentos-e-setoriais/di/metodologia-de-calcudo-acumulado-de-di/">metodologia da B3</a>.</li>
+    <li><a href="https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&amp;dataInicial=18/09/2025&amp;dataFinal=23/12/2026">CDI diário</a> do Banco Central, série 12, conferido até 23/12/2026.</li>
+    <li><a href="https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/2013-agencia-de-noticias/releases/49019-ipca-fica-em-0-36-em-novembro">IPCA</a> do IBGE até novembro de 2026. No mês sem dado, vale a média dos últimos 12.</li>
+    <li>Com internet, o app consulta CDI e IPCA no Banco Central sozinho. Ele só pergunta a taxa e não envia nenhum dado seu.</li>
+    <li>Valores antes do imposto de renda.</li></ul></section>
+  <section><h3>CDBs da planilha da B3</h3><ul>
+    <li>A B3 mostra o preço do CDB pelo contrato do banco, desde a emissão. Dividindo pelo preço de emissão, sai a taxa do contrato.</li>
+    <li>Quem compra com desconto no mercado secundário ganha mais que o contrato. A taxa para você é a que leva do valor pago até o valor no vencimento, com o CDI de hoje parado.</li>
+    <li>O valor usado no app segue essa taxa, como faz a corretora. Por isso a soma é menor que a da B3.</li>
+    <li>A planilha não traz a data. O app acha o dia em que as taxas dos CDBs fecham redondas.</li></ul></section>
+  <section><h3>Quedas simuladas</h3><ul>
+    <li>Bolsa com queda de 29,9%, igual a <a href="https://www.infomoney.com.br/mercados/ibovespa-fecha-o-mes-com-queda-de-30-e-tem-pior-trimestre-da-historia-dolar-sobe-16-em-marco/">março de 2020</a> para o Ibovespa.</li>
+    <li>Títulos do Tesouro recalculados com juro 1 ponto maior, pagamento por pagamento. A mesma conta previu alta de 22,6% no Renda+ 2065 em 05/10/2026. A <a href="https://enzovilarta.substack.com/p/vendi-o-renda-2065">alta real</a> foi de 22,5%.</li></ul></section>
+  <section><h3>Convenções desta página</h3><ul>
+    <li>O que entra ou sai em um dia já conta no total daquele dia. Aporte sem dia informado entra no meio do período.</li><li>Depois da última taxa conhecida, vale a mesma até você atualizar.</li><li>A projeção da meta mantém a taxa fixa. Serve para comparar cenários, não para prever.</li><li>Nada aqui é recomendação de investimento.</li></ul></section>
+  <section><h3>Todos os números do período, em reais</h3><div class="scroll"><table id="tab"><thead><tr><th>Data</th><th>Total</th><th>Aporte</th><th>Guardou</th><th>Rendeu</th><th>No CDI</th></tr></thead><tbody></tbody></table></div></section>
+</div><div class="bts"><button class="bt fio" type="button" id="bCop">Copiar tabela</button><button class="bt fio" type="button" data-fecha>Fechar</button></div></div></dialog>
+<div class="aviso" id="aviso" role="status" hidden><span></span><button class="lk" type="button" hidden>Desfazer</button></div>
+
+<script src="dados.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,672 @@
+{
+const $=i=>document.getElementById(i), DIA=864e5, NB='\u00a0';
+
+// ---------- datas, contadas em dias inteiros desde 1970 para não depender de fuso
+const num=s=>{const[a,m,d]=s.split('-').map(Number);return Date.UTC(a,m-1,d)/DIA};
+const iso=n=>new Date(n*DIA).toISOString().slice(0,10);
+const hoje=()=>{const t=new Date;return Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/DIA};
+const dmy=n=>iso(n).split('-').reverse().join('/'), dm=n=>dmy(n).slice(0,5);
+const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const mes=n=>new Date(n*DIA).getUTCMonth(), ano=n=>new Date(n*DIA).getUTCFullYear();
+
+// ---------- números
+const f=(d,m=d)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:m});
+const F0=f(0),F1=f(1),F2=f(2),F01=f(0,1),F02=f(0,2);
+const sinal=v=>v<0?'−':'';
+const rs=v=>sinal(Math.round(v))+'R$'+NB+F0.format(Math.abs(v)), rs2=v=>sinal(v)+'R$'+NB+F2.format(Math.abs(v));
+const curto=v=>{const a=Math.abs(v);return a>=1e6?sinal(v)+'R$'+NB+F02.format(a/1e6)+NB+(a<2e6?'milhão':'milhões'):a>=1e4?sinal(v)+'R$'+NB+F01.format(a/1e3)+NB+'mil':rs(v)};
+const pc=(v,F=F2)=>sinal(Math.round(v*1e4)/1e4)+F.format(Math.abs(v)*100)+'%';
+const le=t=>{t=String(t).replace(/[R$\s\u00a0%]/g,'').replace('−','-');if(!t)return null;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return/^-?\d*\.?\d+$|^-?\d+\.$/.test(t)?+t:NaN};
+const escreve=v=>v==null?'':(Number.isInteger(v)?F0:F2).format(v).replace('-','−');
+
+// ---------- calendário de dias úteis, feriados nacionais
+const fer={};
+const feriados=a=>fer[a]??=(()=>{
+  const x=a%19,b=Math.floor(a/100),c=a%100,d=b>>2,e=b&3,g=Math.floor((b-Math.floor((b+8)/25)+1)/3),h=(19*x+b-d-g+15)%30,i=c>>2,k=c&3,l=(32+2*e+2*i-h-k)%7,m=Math.floor((x+11*h+22*l)/451),q=h+l-7*m+114;
+  const P=Date.UTC(a,Math.floor(q/31)-1,q%31+1)/DIA, D=(m,d)=>Date.UTC(a,m-1,d)/DIA;
+  return new Set([D(1,1),P-48,P-47,P-2,D(4,21),D(5,1),P+60,D(9,7),D(10,12),D(11,2),D(11,15),D(11,20),D(12,25)]);
+})();
+const util=n=>{const w=(n+4)%7;return w>0&&w<6&&!feriados(ano(n)).has(n)};
+
+// ---------- CDI ao ano, base 252. Banco Central, SGS 4389 e 12. Cada linha vale do dia indicado em diante
+const CDI=[['2024-05-09',10.4],['2024-09-19',10.65],['2024-11-07',11.15],['2024-12-12',12.15],['2025-01-30',13.15],['2025-03-20',14.15],['2025-05-08',14.65],['2025-06-20',14.9],['2026-03-19',14.65],['2026-04-30',14.4],['2026-06-18',14.15],['2026-08-06',13.9],['2026-09-17',13.65]];
+const COPOM=['2027-01-27','2027-03-17','2027-04-28','2027-06-16','2027-08-04','2027-09-22','2027-10-27','2027-12-08']; // calendário do Banco Central para 2027
+const taxas=()=>{const m=new Map(CDI.concat(cfg.cdi||[]).map(([d,t])=>[num(d),t]));return[...m].sort((a,b)=>a[0]-b[0])};
+const diaria=t=>(1+t/100)**(1/252)-1;
+const copomPendente=()=>COPOM.map(num).filter(n=>n<hoje()&&n>num(cfg.cdiVisto||'2026-12-23'))[0];
+
+// ---------- estado
+let R=[], X=[], FL=null, cfg={}, an=null, db, col, colX, cfgRef, temR=false, temC=false, temX=false, todos=false, todosM=false, per='ano';
+try{per=localStorage.getItem('pat-periodo2')||'ano'}catch{}
+const PER=[['tudo','Tudo',1e9],['ano','1 ano',365],['seis','6 meses',182],['tres','3 meses',91]];
+
+// ---------- extrato. Cada mês guarda só o que entrou e o que saiu por dia, sem nomes
+const soma=v=>v.reduce((a,b)=>a+b,0), dom=n=>new Date(n*DIA).getUTCDate(), iniMes=m=>num(m+'-01');
+const fimMes=m=>{const[a,b]=m.split('-').map(Number);return Date.UTC(a,b,0)/DIA};
+const bolsa=n=>{const b=cfg.bolsa;if(!b?.valor||!b.desde)return 0;const d=num(b.desde);return n>=d&&dom(n)===dom(d)?b.valor:0};
+// renda da semana, toda segunda. antes guarda valores antigos
+const semanaEm=n=>(n+4)%7===1?(cfg.antes||[]).find(a=>n<=num(a.ate))?.valor??(cfg.semana||0):0;
+const fluxo=()=>{
+  const e=new Map,s=new Map,tem=new Set;
+  for(const x of X){const a=iniMes(x.mes);for(let n=a;n<=x.ate;n++){tem.add(n);if(x.fonte==='mao'){s.set(n,x.sai/(x.ate-a+1));e.set(n,semanaEm(n))}}
+    if(x.fonte!=='mao')for(const d of x.dias){e.set(a+d.d-1,d.e-d.p);s.set(a+d.d-1,d.s)}} // o repasse sai do que entrou, então some dos dois lados
+  let t=0,c=0;for(const x of X.slice(-3))for(let n=iniMes(x.mes);n<=x.ate;n++){t+=semanaEm(n)-(e.get(n)||0)+(s.get(n)||0);c++}
+  return{e,s,tem,gasto:c?t/c:0}}; // gasto é o médio por dia, já sem o que os Pix extras pagaram
+// o que um dia somou ao patrimônio, sem contar rendimento
+// f renda da semana, b bolsa, x outros Pix recebidos, s gastos do extrato, g gasto estimado
+const doDia=n=>{const t=FL.tem.has(n),f=semanaEm(n),x=t?(FL.e.get(n)||0)-f:0,s=t?FL.s.get(n)||0:0,b=bolsa(n),g=t?0:FL.gasto;return{f,x,s,b,g,t:f+x+b-s-g}};
+const ritmo=()=>(cfg.semana||0)*365.25/84+(cfg.bolsa?.valor||0)-FL.gasto*30.4375;
+
+// ---------- conta
+// Monta o período dia a dia. c é o CDI do dia, dep os aportes, pos o aporte que caiu no dia do registro, gu o que foi guardado
+const linha=i0=>{
+  const a=R[i0].n,N=R.at(-1).n-a,z=()=>new Float64Array(N),L={i0,N,V0:R[i0].total,c:z(),dep:z(),cedo:z(),tarde:z(),pos:z(),gu:z(),uteis:0,semDia:0,conta:{f:0,k:0,x:0,s:0,b:0,g:0,dias:0,inf:0}};
+  const T=taxas(),C=L.conta;let j=0;
+  for(let d=0;d<N;d++){while(j+1<T.length&&a+d>=T[j+1][0])j++;if(util(a+d)){L.c[d]=diaria(T[j][1]);L.uteis++}}
+  for(let i=i0+1;i<R.length;i++){const p=R[i-1].n-a,q=R[i].n-a,r=R[i];
+    if(r.aporte){if(r.dia===r.n)L.pos[q-1]+=r.aporte;else{const k=r.dia==null?p+Math.floor((q-p)/2):Math.min(q-1,Math.max(p,r.dia-a));L.dep[k]+=r.aporte;L.cedo[r.dia==null?p:k]+=r.aporte;L.tarde[r.dia==null?q-1:k]+=r.aporte;if(r.dia==null)L.semDia=i}}
+    if(r.guardado!=null)C.inf+=r.guardado;
+    for(let d=p;d<q;d++)if(r.guardado!=null)L.gu[d]=r.guardado/(q-p);else{const x=doDia(a+d+1);L.gu[d]=x.t;for(const k of'fxsbg')C[k]+=x[k];if(x.f)C.k++;if(!FL.tem.has(a+d+1))C.dias++}}
+  return L};
+// Leva o saldo inicial até o fim, rendendo k vezes o CDI
+const leva=(L,k,dep=L.dep)=>{let V=L.V0;for(let d=0;d<L.N;d++)V=(V+dep[d])*(1+k*L.c[d])+L.gu[d]+L.pos[d];return V};
+const resumo=L=>{const fim=R.at(-1).total,ap=soma(L.dep)+soma(L.pos),gu=soma(L.gu),W=leva(L,1),cr=fim-L.V0-ap;return{fim,aporte:ap,gu,W,cresceu:cr,re:cr-gu,cdi:W-L.V0-ap-gu}};
+const rent=(L,k)=>{let f=1;for(const c of L.c)f*=1+k*c;return f-1}; // quanto rende k vezes o CDI no período
+const analisa=(qual=per)=>{
+  const u=R.at(-1),alvo=PER.find(p=>p[0]===qual)[2];
+  const ini=dias=>{if(dias>1e8)return 0;let b=0,m=1e9;for(let i=0;i<R.length-1;i++){const e=Math.abs(u.n-R[i].n-dias);if(e<m){m=e;b=i}}return b};
+  const i0=ini(alvo),L=linha(i0),r=resumo(L),erro=L.semDia?Math.max(leva(L,1,L.cedo)-r.W,r.W-leva(L,1,L.tarde)):0;
+  let a=-25,b=60;for(let i=0;i<70;i++){const m=(a+b)/2;leva(L,m)>r.fim?b=m:a=m}
+  // linha do CDI em cada registro
+  const pts=[{n:R[i0].n,v:L.V0,w:L.V0}];let V=L.V0,i=i0+1;
+  for(let d=0;d<L.N;d++){V=(V+L.dep[d])*(1+L.c[d])+L.gu[d]+L.pos[d];if(d+1===R[i].n-R[i0].n){pts.push({n:R[i].n,v:R[i].total,w:V});i++}}
+  // cada período contra o CDI, partindo do saldo real
+  const ps=[];for(let i=i0+1;i<R.length;i++){const p=R[i-1].n-R[i0].n,q=R[i].n-R[i0].n,A=R[i-1].total,ap=R[i].aporte;let V=A,gu=0,est=false;for(let d=p;d<q;d++){V=(V+L.dep[d])*(1+L.c[d])+L.gu[d]+L.pos[d];gu+=L.gu[d];if(R[i].guardado==null&&!FL.tem.has(R[i0].n+d+1))est=true}
+    const g=R[i].total-A-ap,re=g-gu,cd=V-A-ap-gu,m=(q-p)/30;ps.push({i,g,gu,est,re,cd,dias:q-p,rm:re/m,cm:cd/m,sobra:re-cd,peso:Math.abs(re-cd)/(A+Math.max(0,ap)||1),ruim:re<cd})}
+  const mx=ps.reduce((a,b)=>b.peso>a.peso?b:a),estranho=mx.peso>.035?mx:null;
+  const chips=PER.filter((p,k)=>!k||(ini(p[2])>0&&PER.slice(0,k).every(q=>ini(q[2])!==ini(p[2])))).map(p=>{const x=resumo(linha(ini(p[2])));return[p[0],p[1],x.re,x.re<x.cdi]});
+  return{i0,L,...r,dias:L.N,k:(a+b)/2,eu:rent(L,(a+b)/2),bm:rent(L,1),ip:ipcaDe(R[i0].n,u.n),erro,pts,ps,estranho,chips}};
+
+const tempo=d=>{const m=Math.max(1,Math.round(d/30.4375)),a=Math.floor(m/12),r=m%12;return[a?`${a} ${a>1?'anos':'ano'}`:'',r?`${r} ${r>1?'meses':'mês'}`:''].filter(Boolean).join(' e ')};
+const limpa=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+
+// ---------- tela
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const poe=(i,t)=>{$(i).textContent=t};
+const ic=(n,c='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');s.setAttribute('class','i '+c);s.setAttribute('aria-hidden','true');u.setAttribute('href','#i-'+n);s.append(u);return s};
+const selo=(s,n=s)=>{const e=el('span','sel '+s);e.append(ic(n));return e};
+const quad=c=>{const q=el('i','quad');q.style.setProperty('--cor',c);return q};
+const par=(t,sub)=>{const e=el('span','nm');e.append(el('b','',t));e.firstChild.style.whiteSpace='normal';if(sub)e.append(el('small','',sub));return e};
+// linha de uma lista com cor, nome, detalhe e valor
+const lin=(t,v,o={})=>{const d=el('div',o.c),a=el('dt'),b=el('dd');if(o.cor)a.append(quad(o.cor));a.append(par(t,o.s));b.append(el('b',o.ruim?'ruim':'',v));if(!o.cor)d.style.gridTemplateColumns='minmax(0,1fr) auto';d.append(a,b);return d};
+const barra=(id,G)=>$(id).replaceChildren(...G.filter(g=>g.v>0).map(g=>{const i=el('i');i.style.flex=g.v+' 1 0';i.style.setProperty('--cor',g.cor);return i}));
+// só refaz uma lista quando ela muda, para não perder o toque de quem acabou de editar um campo
+const muda=(i,...k)=>{const e=$(i),s=JSON.stringify(k);return e.dataset.k!==s&&!!(e.dataset.k=s)};
+const P1=v=>sinal(Math.round(v*1e3))+F1.format(Math.abs(v)*100)+'%', P0=v=>v>0&&v<.005?'menos de 1%':F0.format(v*100)+'%', mais=v=>(Math.round(v)>0?'+':'')+rs(v), junta=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' e '+l.at(-1);
+
+const semDados=(t,s='')=>{document.body.classList.add('cru');for(const i of['dH','sH','bH','eH'])poe(i,t);for(const i of['dP','sP','bP','eP'])poe(i,s);$('sB').replaceChildren();$('chips2').hidden=true};
+const ganchos=[], maisAjustes=[], maisAvisos=[]; // a versão fora do Claude pendura funções aqui
+const mostra=()=>{pinta();for(const f of ganchos)f()};
+const pinta=()=>{
+  const n=R.length;$('bReg').disabled=!(temR&&temC&&temX);
+  if(!temR||!temC||!temX)return;
+  FL=fluxo();$('fig').hidden=$('leg').hidden=$('chips').hidden=n<2;
+  if(n<2){poe('tRot',n?'Falta mais um registro':'Comece pelo seu total de hoje');poe('tTot',n?rs2(R[0].total):'R$'+NB+'0,00');poe('tSub',n?'Com o segundo total o app já compara seu dinheiro com o CDI.':'Toque em Registrar e digite quanto você tem. Com dois registros a análise começa.');semDados('Registre dois totais para começar','Toque em Registrar e digite uma data e quanto você tinha nela.');return}
+  document.body.classList.remove('cru');
+  if(!PER.some(p=>p[0]===per))per='ano';
+  an=analisa();if(!an.chips.some(p=>p[0]===per)){per='tudo';an=analisa()}
+  montaK();const P=pontos();
+  cabeca();periodo();resumoTela(P);meta();desempenho();ganhos();frente();periodos();saude(P);carteira();meses();numeros();
+};
+
+// ---------- abas
+const ABAS={resumo:'Resumo',desempenho:'Desempenho',saude:'Saúde',carteira:'Carteira',meses:'Meses'};
+const vai=()=>{const h=location.hash.slice(1),a=ABAS[h]?h:'resumo';for(const k in ABAS)$('v-'+k).classList.toggle('on',k===a);
+  document.querySelectorAll('.abas a').forEach(l=>l.hash==='#'+a?l.setAttribute('aria-current','page'):l.removeAttribute('aria-current'));poe('aba',ABAS[a]);scrollTo(0,0)};
+addEventListener('hashchange',vai);vai();
+
+// ---------- topo do resumo
+const cabeca=()=>{const u=R.at(-1),p=R.at(-2),d=u.total-p.total;poe('tRot','Meu patrimônio em '+dmy(u.n));poe('tTot',rs2(u.total));poe('tSub',`${Math.abs(d)<.5?'Igual a':rs(Math.abs(d))+(d>0?' a mais que':' a menos que')} em ${dmy(p.n)}`)};
+const periodo=()=>{for(const i of['chips','chips2']){const c=$(i);c.hidden=an.chips.length<2;if(!muda(i,an.chips.map(x=>x[0]),per))continue;
+  c.replaceChildren(...an.chips.map(([k,t])=>{const b=el('button','',t);b.type='button';b.setAttribute('aria-pressed',k===per);b.onclick=()=>{per=k;try{localStorage.setItem('pat-periodo2',k)}catch{}mostra();c.querySelector('[aria-pressed=true]').focus({preventScroll:true})};return b}))}desenha()};
+
+// ---------- gráfico
+let esc=null;
+const passoBom=r=>{const e=10**Math.floor(Math.log10(r)),m=r/e;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e};
+const desenha=()=>{
+  const s=$('svg'),W=s.clientWidth,H=s.clientHeight;if(!an||!W)return;
+  const P=an.pts,x0=P[0].n,x1=P.at(-1).n,vs=P.flatMap(p=>[p.v,p.w]);let lo=Math.min(...vs),hi=Math.max(...vs);const q=passoBom((hi-lo||hi*.1||1)/2.6);
+  lo=Math.floor(lo/q)*q;hi=Math.ceil(hi/q)*q;if(lo>0&&lo<=q*1.01)lo=0;
+  const m={l:0,r:62,t:14,b:28},X=n=>m.l+(n-x0)/(x1-x0)*(W-m.l-m.r),Y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b),xy=(n,v)=>X(n).toFixed(1)+','+Y(v).toFixed(1);
+  let o=`<defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9f59f" stop-opacity=".3"/><stop offset="1" stop-color="#d9f59f" stop-opacity="0"/></linearGradient></defs>`;
+  for(let v=lo;v<=hi+q/2;v+=q)o+=`<line x1="0" x2="${W-m.r+6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".14"/><text x="${W-m.r+12}" y="${Y(v)+4.5}">${v?F02.format(v/1e3)+' mil':'0'}</text>`;
+  const ms=[];for(let n=x0;n<=x1;n++)if(iso(n).endsWith('-01'))ms.push(n);const pula=Math.max(1,Math.ceil(ms.length/Math.max(2,Math.floor((W-m.r)/78))));
+  ms.forEach((n,i)=>{if(i%pula)return;const x=X(n);if(x<24||x>W-m.r-10)return;o+=`<text x="${x}" y="${H-7}" text-anchor="middle">${MES[mes(n)].slice(0,3)} ${String(ano(n)).slice(2)}</text>`});
+  const linha=k=>P.map(p=>xy(p.n,p[k])).join(' ');
+  o+=`<polygon points="0,${Y(lo)} ${linha('v')} ${X(x1)},${Y(lo)}" fill="url(#gr)"/><polyline points="${linha('w')}" fill="none" stroke="var(--suave)" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/><polyline points="${linha('v')}" fill="none" stroke="var(--lima)" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  P.forEach((p,i)=>{if(i)o+=`<circle cx="${X(p.n)}" cy="${Y(p.v)}" r="${i===P.length-1?6:3.4}" fill="var(--lima)"${i===P.length-1?' stroke="var(--topo)" stroke-width="2.5"':''}/>`});
+  for(let i=an.i0+1;i<R.length;i++){const r=R[i];if(!r.aporte)continue;const n=r.dia??(R[i-1].n+r.n)/2,x=Math.max(34,Math.min(W-m.r-30,X(n)));o+=`<text x="${x}" y="${H-m.b-9}" text-anchor="middle" style="fill:#fff;font-weight:600">${r.aporte>0?'+':'−'}${F01.format(Math.abs(r.aporte)/1e3)} mil</text>`}
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=o+'<g id="mira"></g>';
+  s.setAttribute('aria-label',`Patrimônio de ${rs(P[0].v)} em ${dmy(x0)} a ${rs(P.at(-1).v)} em ${dmy(x1)}. O mesmo dinheiro no CDI seria ${rs(P.at(-1).w)}. Use as setas para ler cada registro.`);
+  esc={X,Y,W,H,m,P};mira(null);
+};
+let alvo=null;
+const mira=i=>{ // enquanto o dedo está no gráfico, o topo mostra aquele registro
+  const antes=alvo;alvo=i;const g=$('mira');if(i==null||!esc){g?.replaceChildren();if(antes!=null)cabeca();return}
+  const{X,Y,H,m,P}=esc,p=P[i],x=X(p.n),k=p.v-p.w;
+  g.innerHTML=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H-m.b}" stroke="#fff" stroke-opacity=".7"/><circle cx="${x}" cy="${Y(p.w)}" r="5" fill="var(--suave)" stroke="var(--topo)" stroke-width="2"/><circle cx="${x}" cy="${Y(p.v)}" r="7.5" fill="var(--lima)" stroke="var(--topo)" stroke-width="2.5"/>`;
+  poe('tRot',`T${an.i0+i}, em ${dmy(p.n)}`);poe('tTot',rs2(p.v));poe('tSub',i?`${rs(Math.abs(k))} ${k<0?'abaixo':'acima'} do que daria no CDI, ${rs(p.w)}`:'Ponto de partida da comparação');
+};
+{const s=$('svg'),acha=e=>{if(!esc)return;const x=e.clientX-s.getBoundingClientRect().left;let b=0,m=1e9;esc.P.forEach((p,i)=>{const d=Math.abs(esc.X(p.n)-x);if(d<m){m=d;b=i}});if(b!==alvo)mira(b)};
+s.addEventListener('pointermove',acha);s.addEventListener('pointerdown',acha);s.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')mira(null)});s.addEventListener('pointercancel',()=>mira(null));document.addEventListener('pointerdown',e=>{if(alvo!=null&&!s.contains(e.target))mira(null)});s.addEventListener('blur',()=>mira(null));
+s.addEventListener('keydown',e=>{const n=esc?.P.length;if(!n)return;const v={ArrowLeft:Math.max(0,(alvo??n)-1),ArrowRight:Math.min(n-1,(alvo??-1)+1),Home:0,End:n-1}[e.key];if(v!=null){e.preventDefault();mira(v)}else if(e.key==='Escape')mira(null)});
+const olha=new ResizeObserver(()=>desenha());olha.observe(s)}
+
+// ---------- pontos de saúde. Cada um tem a conta e a regra usada
+const fechados=()=>X.filter(x=>x.ate===fimMes(x.mes)).map(x=>mesDe(x.mes));
+const ANO=()=>{const q=an.chips.some(c=>c[0]==='ano')?'ano':'tudo';return q===per?an:analisa(q)};
+const CVM='https://conteudo.cvm.gov.br/export/sites/cvm/legislacao/resolucoes/anexos/100/resol175.pdf';
+const pontos=()=>{
+  const A=ANO(),q=tempo(A.dias),F=fechados(),G=F.slice(-12),gm=G.length?soma(G.map(t=>t.s))/G.length:0,P=[],falta=(id,t,v)=>P.push({id,s:'sem',t,v,x:[]});
+  const add=(id,ok,t,v,f,x,r,l,m)=>P.push({id,s:ok?'bom':'ale',t,v,f,x,r,l,m});
+  if(!K)falta('reserva','Reserva de emergência','Falta a planilha da B3');else if(!gm)falta('reserva','Reserva de emergência','Falta ler o extrato');else{
+    const se=soma(K.I.filter(x=>/^tesouro selic/i.test(x.n)).map(x=>x.v)),fo=Math.max(0,K.fora||0),me=(se+fo)/gm;
+    add('reserva',me>=6,'Reserva de emergência',`Cobre ${F0.format(Math.floor(me))} ${Math.floor(me)===1?'mês':'meses'} de gastos`,`A reserva cobre só ${F1.format(me)} meses de gastos`,[`${rs(se+fo)} podem sair em cerca de um dia útil sem risco de preço. São ${rs(se)} em Tesouro Selic${fo?` e ${rs(fo)} fora da B3`:''}. Você gasta em média ${rs(gm)} por mês, contando ${G.length} meses de extrato.`],'A referência do Portal do Investidor, da CVM, é ter de 6 a 12 meses de gastos.',['Ver a referência','https://investidor10.com.br/conteudo/reserva-de-emergencia-o-que-e-como-criar-a-sua-114310/'],{v:me,lim:6,max:Math.max(12,me*1.15),tl:'mínimo 6 meses'})}
+  if(!K){falta('banco','Dinheiro em um banco só','Falta a planilha da B3');falta('empresa','Dinheiro em uma empresa só','Falta a planilha da B3')}else{
+    const g=agrupa(K.I.filter(x=>x.b),x=>x.b)[0];
+    if(g){const s=g.v/K.base,vb=soma(K.I.filter(x=>x.b===g.n).map(x=>x.vb)),ok=vb<=25e4;
+      add('banco',s<=.2&&ok,'Dinheiro em um banco só',`${P0(s)} no ${g.n}`,`${P0(s)} do patrimônio está no ${g.n}`,[`São ${rs(g.v)} em ${g.k} ${g.k>1?'títulos':'título'} do mesmo banco. ${ok?`O FGC cobre o valor do contrato, ${rs(vb)}, porque fica abaixo de R$ 250 mil por banco.`:`Pelo contrato são ${rs(vb)}, e o FGC cobre só R$ 250 mil por banco.`} Se o banco for liquidado, o dinheiro fica parado até o FGC pagar.`],'A CVM não deixa fundos comuns passarem de 20% em um mesmo banco. Resolução 175, Anexo I, artigo 44.',['Ver a regra da CVM',CVM],{v:s*100,lim:20,max:Math.max(40,s*115),tl:'limite 20%'})}
+    const e=agrupa(K.I.filter(x=>x.x.startsWith('Bolsa')&&x.c!=='ETF'&&x.c!=='Fundos'),x=>x.k.replace(/\d+$/,''))[0];
+    if(e){const s=e.v/K.base;add('empresa',s<=.1,'Dinheiro em uma empresa só',`${P0(s)} em ${e.x.k}`,`${P0(s)} do patrimônio está em ${e.x.k}`,[`Sua maior posição em ações é ${e.x.k}, com ${rs(e.v)}. Se ela caísse pela metade, o patrimônio cairia ${P1(s/2)}.`],'A CVM limita fundos comuns a 10% em uma mesma companhia aberta. Resolução 175, Anexo I, artigo 44.',['Ver a regra da CVM',CVM],{v:s*100,lim:10,max:Math.max(20,s*115),tl:'limite 10%'})}}
+  const real=(1+A.eu)/(1+A.ip)-1;
+  add('inflacao',real>0,'Contra a inflação',`${P1(Math.abs(real))} ${real>0?'acima':'abaixo'} em ${q}`,`Os investimentos perderam da inflação em ${q}`,[`Os investimentos renderam ${P1(A.eu)} e o IPCA foi ${P1(A.ip)}. ${real>0?'O dinheiro ganhou poder de compra.':'O dinheiro perdeu poder de compra.'}`],'Regra simples. Render menos que a inflação é ficar mais pobre mesmo com o saldo subindo.');
+  add('cdi',A.k>=1,'Contra o CDI',`${A.re>0?F0.format(A.k*100)+'% do CDI':'Perdeu dinheiro'} em ${q}`,A.re>0?`Os investimentos renderam ${F0.format(A.k*100)}% do CDI em ${q}`:`Os investimentos perderam ${rs(-A.re)} em ${q}`,[`Foram ${rs(A.re)}. No CDI o mesmo dinheiro teria rendido ${rs(A.cdi)}, ${rs(Math.abs(Math.round(A.cdi)-Math.round(A.re)))} a ${A.k>=1?'menos':'mais'}.`],'O CDI é o que o Tesouro Selic paga, quase sem risco. Abaixo dele, o risco extra ainda não foi recompensado.',['Ver o desempenho','#desempenho'],{v:Math.max(0,A.k*100),lim:100,max:Math.max(130,A.k*110),tl:'CDI, 100%'});
+  if(!F.length)falta('guardar','Guardando todo mês','Falta ler o extrato');else{
+    const d=cfg.bolsa?.valor&&cfg.bolsa.desde?.slice(0,7),D=F.filter(t=>d&&t.m>=d),L=D.length>1?D:F.slice(-3),t=soma(L.map(t=>t.n))/Math.max(1,soma(L.map(t=>t.r)));
+    add('guardar',t>=.2,'Guardando todo mês',t>0?`Sobram ${P0(t)} da renda`:'Está faltando dinheiro',t>0?`Só sobram ${P0(t)} da renda`:'Você gastou mais do que recebeu',[`Em ${junta(L.map(t=>MES[+t.m.slice(5)-1]))} entraram ${rs(soma(L.map(t=>t.r)))} e sobraram ${rs(soma(L.map(t=>t.n)))}.`],'A regra prática 50/30/20 sugere guardar 20% da renda. Warren e Tyagi, All Your Worth, 2005.',null,{v:Math.max(0,t*100),lim:20,max:100,tl:'mínimo 20%'})}
+  return P};
+
+// ---------- resumo
+const linhaLink=(s,t,sub,href,n)=>{const a=el('a');a.href=href;a.style.cssText='color:inherit;text-decoration:none;font-weight:400;grid-template-columns:auto minmax(0,1fr) 20px';a.append(selo(s,n||s),par(t,sub),ic('seta','seta'));return a};
+const resumoTela=P=>{
+  const{cresceu,aporte,gu,re,dias}=an,q=tempo(dias),A=P.filter(p=>p.s==='ale'),B=P.filter(p=>p.s==='bom'),I=[];
+  poe('aH',A.length?`${A.length} ${A.length>1?'pontos pedem':'ponto pede'} atenção`:P.some(p=>p.s==='sem')?'Até aqui, tudo em ordem':'Nada pede atenção agora');
+  const SUB={banco:'O FGC cobre, mas o dinheiro pode ficar parado',cdi:'Veja o que puxou para baixo',inflacao:'O dinheiro perdeu poder de compra',reserva:'O recomendado é de 6 a 12 meses',empresa:'Uma notícia ruim pesa demais',guardar:'Veja mês a mês'};
+  for(const p of A)I.push(linhaLink('ale',p.f,SUB[p.id],p.id==='cdi'?'#desempenho':p.id==='guardar'?'#meses':'#saude'));
+  $('cB3').hidden=!!K;
+  const ab=mesAberto(),cp=copomPendente(),ip=ipcaFalta();
+  if(!X.length)I.push(linhaLink('info','Leia o extrato da Nubank','Separa o que você guardou do que rendeu','#meses','abrir'));else if(ab&&ab<iso(hoje()).slice(0,7))I.push(linhaLink('info',`Falta o extrato de ${MES[+ab.slice(5)-1]}`,'Até lá o gasto é estimado pela média','#meses','abrir'));
+  if(cp||ip){const b=linhaLink('info',cp?`O Copom decidiu em ${dmy(cp)}`:`Saiu a inflação de ${MES[+ip.slice(5)-1]}`,cp?'Confira se o CDI mudou':'Digite o número do IBGE','#resumo','ajuste');b.onclick=e=>{e.preventDefault();cp?abreCdi(cp):abreIpca()};I.push(b)}
+  for(const f of maisAvisos){const a=f();if(a)I.push(a)}
+  for(const p of B.filter(p=>p.id==='reserva'||p.id==='guardar').slice(0,Math.max(0,4-I.length)))I.push(linhaLink('bom',p.id==='reserva'?`A reserva ${p.v.toLowerCase()}`:p.v+' todo mês',p.id==='reserva'?'O recomendado é de 6 a 12 meses':'Desde a bolsa',p.id==='reserva'?'#saude':'#meses'));
+  $('aL').replaceChildren(...I);
+  const t=cresceu+aporte;poe('oH',`${t<0?'Caiu':'Cresceu'} ${curto(Math.abs(t))} em ${q}`);
+  poe('oP',gu>0&&re>0?`Sem contar o que veio de fora, ${F0.format(gu/cresceu*100)}% saiu do seu bolso e ${F0.format(100-Math.round(gu/cresceu*100))}% dos investimentos.`:re<0?'O que você guardou segurou o crescimento, porque os investimentos caíram.':'Veja de onde veio.');
+  barra('oB',[{v:aporte,cor:'var(--c6)'},{v:gu,cor:'var(--c3)'},{v:Math.abs(re),cor:re<0?'var(--cor-ruim)':'var(--c1)'}]);
+  $('oL').replaceChildren(...[aporte&&lin(aporte>0?'Veio de fora':'Saiu',rs(Math.abs(aporte)),{cor:'var(--c6)',s:'aportes que você informou'}),lin(gu<0?'Você tirou':'Você guardou',rs(Math.abs(gu)),{cor:'var(--c3)',s:`${rs(gu/dias*30.4375)} por mês`}),lin(re<0?'Investimentos perderam':'Investimentos renderam',rs(Math.abs(re)),{cor:re<0?'var(--cor-ruim)':'var(--c1)',ruim:re<0,s:`no CDI seriam ${rs(an.cdi)}`})].filter(Boolean));
+};
+
+// ---------- meta
+const MARCOS=[1e3,5e3,1e4,2.5e4,5e4,1e5,1.5e5,2e5,2.5e5,3e5,4e5,5e5,7.5e5,1e6,1.5e6,2e6,3e6,5e6,1e7];
+const meta=()=>{
+  const u=R.at(-1),T=taxas(),t0=T.at(-1)[1],t=cfg.taxa??t0,alvo=cfg.meta??MARCOS.find(m=>m>u.total*1.02)??u.total*2,c=diaria(t);
+  const chega=s=>{let V=u.total,n=u.n;const F=n+21915;while(V<alvo&&n<F){if(util(n))V*=1+c;V+=s/30;n++}return V>=alvo?n:null};
+  const G=Math.max(0,Math.round(ritmo())),S=[...new Set([0,G,1000,2500])].sort((a,b)=>a-b),v=S.map(s=>[s,chega(s)]),eu=v.find(x=>x[0]===G)[1],mx=Math.max(...v.map(x=>x[1]==null?0:x[1]-u.n),1);
+  poe('mH',alvo<=u.total?`Você já passou de ${curto(alvo)}`:eu==null?`${curto(alvo)} fica a mais de 60 anos`:`${curto(alvo)} em ${MES[mes(eu)]} de ${ano(eu)}`);
+  poe('mP',`${alvo>u.total?`Faltam ${rs(alvo-u.total)}. `:''}${G?`A conta guarda ${rs(G)} por mês, seu ritmo atual,`:'A conta não guarda nada'} e rende ${F02.format(t)}% ao ano, ${t===t0?'o CDI de hoje':'taxa que você escolheu'}, sem imposto nem inflação.`);
+  $('mB').firstElementChild.style.width=Math.min(100,u.total/alvo*100)+'%';
+  $('cen').hidden=alvo<=u.total;$('cen').replaceChildren(...v.map(([s,n])=>{const l=el('li',s===G?'eu':''),i=el('i');i.style.width=n==null?'100%':(n-u.n)/mx*100+'%';l.append(el('span','',s?`Guardando ${rs(s)} por mês${s===G?', seu ritmo':''}`:'Sem guardar nada'),el('b','',n==null?'mais de 60 anos':tempo(n-u.n)),i);return l}));
+  if(document.activeElement!==$('mV'))$('mV').value=escreve(alvo);if(document.activeElement!==$('mT'))$('mT').value=F02.format(t);
+};
+$('mV').addEventListener('change',e=>{const v=le(e.target.value);salvaCfg({meta:v>0?v:null})});
+$('mT').addEventListener('change',e=>{const v=le(e.target.value);salvaCfg({taxa:v!=null&&v>=0&&v<100&&v!==taxas().at(-1)[1]?v:null})});
+
+// ---------- desempenho
+const desempenho=()=>{
+  const{i0,re,cdi,k,dias,eu,bm,ip}=an,q=tempo(dias),real=(1+eu)/(1+ip)-1;
+  poe('dH',re<=0?`Os investimentos perderam ${curto(-re)} em ${q}`:`Rendeu ${P1(eu)} em ${q}, ${F0.format(k*100)}% do CDI`);
+  poe('dP',`De ${dmy(R[i0].n)} a ${dmy(R.at(-1).n)} ${re<=0?'':`o ganho foi de ${rs(re)}. No CDI, `}${re<=0?`o mesmo dinheiro teria rendido ${rs(cdi)} no CDI`:`o mesmo dinheiro teria rendido ${rs(cdi)}`}.`);
+  poe('kH',real>=0?`Ficou ${P1(real)} acima da inflação`:`Ficou ${P1(-real)} abaixo da inflação`);poe('kP',real>=0?'Seu dinheiro ganhou poder de compra, mas menos do que ganharia parado no CDI.':'O saldo subiu menos que os preços, então o dinheiro compra menos do que comprava.');if(real>=0&&k>=1)poe('kP','Seu dinheiro ganhou poder de compra e passou do CDI.');
+  const L=[['Seus investimentos',eu,'eu'],['CDI',bm,''],['Inflação, IPCA',ip,'']],mx=Math.max(...L.map(x=>Math.abs(x[1])));
+  $('kL').replaceChildren(...L.map(([t,v,c])=>{const l=el('li',c+(v<0?' neg':'')),i=el('i');i.style.width=Math.abs(v)/mx*100+'%';l.append(el('span','',t),el('b',v<0?'ruim':'',(v>0?'+':'')+P1(v)),i);return l}));
+};
+// ganho de cada ativo desde a compra
+const GRUPOS={'Renda fixa':['CDBs','os CDBs',1],'Ações':['Ações','as ações',1],BDR:['BDRs','os BDRs',1],ETF:['ETF','o ETF',0],Fundos:['Fundos','os fundos',1]};
+const divi=(v,mx)=>{const d=el('span','div'),i=el('i',v<0?'neg':''),z=el('s'),w=Math.abs(v)/mx.t*100;i.style.left=(v<0?mx.z-w:mx.z)+'%';i.style.width=w+'%';z.style.left=mx.z+'%';d.append(i,z);return d};
+const ganhos=()=>{
+  $('sGan').hidden=!K;if(!K)return;
+  const G=new Map;for(const x of K.I){const g=x.c==='Tesouro Direto'?x.n:x.c;let o=G.get(g);if(!o)G.set(g,o={n:GRUPOS[g]?.[0]||g,o:GRUPOS[g]?.[1]||'o '+g,p:GRUPOS[g]?.[2]??0,g:0,pg:0,fv:0,fk:0,L:[]});o.L.push(x);if(x.g==null){o.fv+=x.v;o.fk++}else{o.g+=x.g;o.pg+=x.pago}}
+  const L=[...G.values()].sort((a,b)=>b.g-a.g),com=L.filter(o=>o.pg),lo=Math.min(0,...com.map(o=>o.g)),hi=Math.max(0,...com.map(o=>o.g)),mx={t:hi-lo||1,z:-lo/(hi-lo||1)*100},T=soma(com.map(o=>o.g)),a=com[0],b=com.at(-1),fk=soma(L.map(o=>o.fk)),fv=soma(L.map(o=>o.fv)),f=o=>`${o.o} ${o.g<0?o.p?'perdem':'perde':o.p?'ganham':'ganha'} ${curto(Math.abs(o.g))}`,M=s=>s[0].toUpperCase()+s.slice(1);
+  poe('gH',!com.length?'Quanto cada ativo rendeu':a===b||a.g*b.g>=0?`Desde a compra, ${mais(T)}`:M(`${f(a)} e ${f(b)}`));
+  poe('gP',`Ganho desde a compra, sem dividendos nem imposto.${fk?` ${fk>1?`Faltam ${fk} posições`:'Falta 1 posição'} sem preço de compra, ${rs(fv)}. Abra o Excel de Negociação da B3, com o período desde a primeira compra, ou toque na posição para digitar.`:''}`);
+  $('gL').replaceChildren(...L.map(o=>{const cd=o.L.filter(x=>x.ep||x.p),m=cd.length?soma(cd.map(x=>x.v*(x.ep||x.p)))/soma(cd.map(x=>x.v)):0;
+    return pasta('g'+o.n,o.n,o.pg?`${P1(o.g/o.pg)} sobre ${rs(o.pg)}${m?`, rende ${F0.format(m*100)}% do CDI`:''}`:'sem preço de compra',o.pg?mais(o.g):'',o.fk&&o.pg?`${o.fk} sem preço`:'',o.L.slice().sort((a,b)=>(b.g??-1e9)-(a.g??-1e9)).map(x=>folha(x,'g')),null,o.pg?divi(o.g,mx):null)}));
+};
+// parte contratada e parte de mercado
+const aoAno=x=>x.ep||x.p?(1+diaria(taxas().at(-1)[1])*(x.ep||x.p))**252-1:x.ea??x.a??(/^tesouro selic/i.test(x.n)?taxas().at(-1)[1]/100:null);
+const frente=()=>{
+  const F=fechados().slice(-12),gm=F.length?soma(F.map(t=>t.s))/F.length:0,c=K?.I.filter(x=>aoAno(x)!=null)||[],C=soma(c.map(x=>x.v)),M=K?K.T-C:0;$('sFre').hidden=!K||!C;if(!K||!C)return;
+  const i=soma(c.map(x=>x.v*aoAno(x)))/C,cd=taxas().at(-1)[1]/100,p=((1+i)**(1/252)-1)/diaria(cd*100),prec=(cd*(C+M)-C*i)/M;
+  poe('qH',`${curto(C)} já rendem ${F0.format(p*100)}% do CDI`);
+  const pm=C*((1+i)**(1/12)-1),pg=gm>0?`, ${P0(pm/gm)} do que você gasta`:'';
+  poe('qP',M<1?`São cerca de ${rs(pm)} por mês${pg}.`:`CDBs e Tesouro Selic rendem cerca de ${rs(pm)} por mês${pg}, com a bolsa subindo ou caindo. ${prec>0?`Para a carteira toda empatar com o CDI, o resto precisa render ${P1(prec)} ao ano.`:'Mesmo com o resto parado, a carteira passa do CDI.'}`);
+  barra('qB',[{v:C,cor:'var(--c1)'},{v:M,cor:'var(--c2)'}]);
+  $('qL').replaceChildren(lin('Rendimento contratado',rs(C),{cor:'var(--c1)',s:`${P1(i)} ao ano em média`}),...M>=1?[lin('Depende do mercado',rs(M),{cor:'var(--c2)',s:junta(agrupa(K.I.filter(x=>aoAno(x)==null),x=>x.x.startsWith('Bolsa')?'bolsa':x.n).map(g=>g.n))})]:[]);
+};
+
+// ---------- períodos
+const dia=i=>{const d=el('span','d');d.append(el('i','','T'+i),dmy(R[i].n));return d};
+// quanto a renda fixa que está na carteira rendeu entre duas datas
+const rendeuFixa=(a,b)=>soma(K.I.map(x=>{const p=x.ep||x.p||(/^tesouro selic/i.test(x.n)?1:null),t=x.ea??x.a;if(p==null&&t==null)return 0;const i=Math.max(a,x.dc??(x.em?num(x.em):a));if(i>=b)return 0;
+  const em=n=>p!=null?(n<K.n?x.v/cresce(segs(n,K.n),p):x.v*cresce(segs(K.n,n),p)):x.v*(1+t)**((n<K.n?-uteis(n,K.n):uteis(K.n,n))/252);return em(b)-em(i)}));
+const periodos=()=>{
+  const{ps,i0,estranho}=an,b=ps.filter(p=>p.ruim).length,n=ps.length;
+  poe('pH',n===1?(b?'O período rendeu menos que o CDI':'O período rendeu mais que o CDI'):b===0?`Os ${n} períodos passaram do CDI`:b===n?`Os ${n} períodos ficaram abaixo do CDI`:`${b} de ${n} períodos ${b>1?'ficaram':'ficou'} abaixo do CDI`);
+  const o=$('obs');o.hidden=!estranho;if(estranho){const p=estranho,A=R[p.i-1],B=R[p.i],al=p.sobra>0?A:B,fx=K&&p.sobra<0&&Math.abs(B.n-K.n)<=10?rendeuFixa(A.n,B.n):0;
+    o.firstElementChild.textContent=`O período de ${dm(A.n)} a ${dmy(B.n)} destoa`;o.children[1].textContent=p.sobra>0?`Os investimentos renderam ${rs(p.re)}, ${F1.format(p.re/p.cd)} vezes o CDI. Ou entrou dinheiro que não passou pela Nubank, ou o total de ${dmy(A.n)} deixou alguma conta de fora.`:`Você guardou ${p.est?'cerca de ':''}${rs(p.gu)} e o total ${p.g>=0?`subiu só ${rs(p.g)}`:`caiu ${rs(-p.g)}`}. ${fx>50?`Só CDBs e Tesouro Selic renderam perto de ${rs(fx)}. Então bolsa e Renda+ perderam cerca de ${rs(fx-p.re)}, ou faltou somar alguma conta no total.`:`Ou os investimentos caíram, ${p.est?'ou o gasto nos dias sem extrato foi maior que a média, ':''}ou faltou somar alguma conta no total de ${dmy(B.n)}.`}`;
+    poe('bObs',`Corrigir ${dmy(al.n)}`);$('bObs').onclick=()=>abre(al,'fTotal')}
+  if(!muda('per',ps,todos,R))return;
+  const lo=Math.min(0,...ps.map(p=>p.rm)),hi=Math.max(...ps.map(p=>Math.max(p.rm,p.cm)),1),q=v=>(v-lo)/(hi-lo)*100;
+  const linhas=ps.map(p=>{const r=R[p.i],B=el('button','reg');B.type='button';B.onclick=()=>abre(R.find(x=>x.id===r.id));
+    B.setAttribute('aria-label',`${dmy(r.n)}, total de ${rs2(r.total)}. ${p.re<0?'Perdeu':'Rendeu'} ${rs(Math.abs(p.re))}, o CDI daria ${rs(p.cd)}. Corrigir registro`);const g=el('span','b'),i=el('i',p.ruim?'ruim':''),u=el('u'),z=el('s');z.style.left=q(0)+'%';i.style.left=q(Math.min(0,p.rm))+'%';i.style.width=Math.max(.6,q(Math.abs(p.rm)+lo))+'%';u.style.left=`calc(${q(p.cm)}% - 1px)`;g.append(z,i,u);
+    const f=el('span','f'+(p.ruim?' ruim':''),`${p.re<0?'perdeu':'rendeu'} ${rs(Math.abs(p.re))}`);
+    B.append(dia(p.i),el('span','t',rs2(r.total)),g,el('span','c',`${p.gu<0?'Tirou':'Guardou'} ${rs(Math.abs(p.gu))} em ${p.dias} ${p.dias>1?'dias':'dia'}${r.aporte?`, mais aporte de ${rs(r.aporte)}`:''}`),f);
+    const l=el('li');l.append(B);return l}).reverse();
+  const r=R[i0],B=el('button','reg');B.type='button';B.onclick=()=>abre(R.find(x=>x.id===r.id));B.append(dia(i0),el('span','t',rs2(r.total)),el('span','c','Ponto de partida'));const l=el('li');l.append(B);linhas.push(l);
+  const corta=!todos&&linhas.length>7;$('per').replaceChildren(...(corta?linhas.slice(0,5):linhas));$('bMais').hidden=!corta;poe('bMais',`Ver os ${linhas.length} registros`);
+};
+$('bMais').onclick=()=>{todos=true;periodos();$('per').children[5]?.firstElementChild.focus()};
+
+// ---------- saúde
+const pagos=x=>{ // pagamentos de um título do Tesouro, em anos a partir da posição, com o peso de cada um
+  const A=(num(x.t)-K.n)/365.25,n=limpa(x.n);
+  if(/renda\+/.test(n))return Array.from({length:240},(_,i)=>[A-i/12,1]).filter(p=>p[0]>0);
+  if(/educa\+/.test(n))return Array.from({length:60},(_,i)=>[A-i/12,1]).filter(p=>p[0]>0);
+  const L=[[A,1]];if(/juros semestrais/.test(n)){const c=(x.x==='IPCA'?1.06:1.1)**.5-1;for(let t=A;t>0;t-=.5)L.push([t,c])}return L};
+const juro1=x=>{const r=x.x==='IPCA'?.07:.135,P=pagos(x),pv=r=>soma(P.map(([t,w])=>w*(1+r)**-t));return pv(r+.01)/pv(r)-1};
+const oscila=()=>K.I.filter(x=>x.c==='Tesouro Direto'&&x.t&&!/^tesouro selic/i.test(x.n));
+const saude=P=>{
+  const ok=P.filter(p=>p.s==='bom').length,al=P.filter(p=>p.s==='ale'),n=P.filter(p=>p.s!=='sem').length;
+  poe('sH',`${ok} de ${n} pontos em ordem`);poe('sP',al.length?`${al.length>1?'Pedem':'Pede'} atenção ${junta(al.map(p=>({banco:'o dinheiro em um banco só',cdi:'o rendimento abaixo do CDI',inflacao:'a perda para a inflação',reserva:'a reserva',empresa:'o peso de uma empresa só',guardar:'a sobra do mês'})[p.id]))}.`:n<P.length?'Os outros pontos dependem da planilha da B3 e do extrato.':'Nenhum ponto passou do limite.');
+  $('sB').replaceChildren(...P.slice().sort((a,b)=>'bas'.indexOf(a.s[0]==='s'?'s':a.s[0])-'bas'.indexOf(b.s[0]==='s'?'s':b.s[0])).map(p=>el('i',p.s)));
+  if(muda('sL',P))$('sL').replaceChildren(...P.map(p=>{const d=el('details','ponto'),s=el('summary');d.open=abertas.has('s'+p.id);d.ontoggle=()=>d.open?abertas.add('s'+p.id):abertas.delete('s'+p.id);s.append(selo(p.s==='sem'?'info':p.s),par(p.t,p.v),ic('seta','seta'));d.append(s);const c=el('div','mais');
+    if(p.m){const m=el('div','medida '+p.s),i=el('i'),u=el('u'),t=el('span','',p.m.tl),k=p.m.lim/p.m.max*100;i.style.width=Math.min(100,p.m.v/p.m.max*100)+'%';u.style.left=k+'%';t.style.left=k+'%';t.style.transform=k>55?'translateX(-100%)':k<20?'':'translateX(-50%)';m.append(i,u,t);c.append(m)}
+    if(p.s==='sem'){c.append(el('p','',p.v==='Falta ler o extrato'?'Leia o CSV da Nubank na aba Meses para liberar este ponto.':'Abra a planilha na aba Carteira para liberar este ponto.'))}
+    for(const t of p.x)c.append(el('p','',t));if(p.r){const r=el('p','',p.r+' ');if(p.l){const a=el('a','',p.l[0]);a.href=p.l[1];r.append(a)}c.append(r)}
+    d.append(c);return d}));
+  for(const i of['sQue','sLiq'])$(i).hidden=!K;faltas();if(!K)return;
+  // quedas
+  const base=K.base,B=soma(K.I.filter(x=>x.x.startsWith('Bolsa')).map(x=>x.v)),T=oscila(),j=soma(T.map(x=>-juro1(x)*x.v)),b=B*.299,t=b+j,g=ritmo();
+  poe('wH',`Uma queda forte tiraria ${curto(t)}`);poe('wP',`Seria ${P0(t/base)} do patrimônio.${g>100?` No seu ritmo de ${rs(g)} por mês, você levaria ${tempo(t/g*30.4375)} para guardar isso de novo.`:''}`);
+  $('wL').replaceChildren(...[['Bolsa cai 30%','como em março de 2020',b],T.length&&['Juro real sobe 1 ponto',`${junta([...new Set(T.map(x=>x.n.replace(/^Tesouro /,'')))])} ${T.length>1?'caem':'cai'} ${P0(j/soma(T.map(x=>x.v)))}`,j],T.length&&B&&['Os dois juntos',`sobrariam ${rs(base-t)}`,t]].filter(Boolean).map(([a,s,v])=>{const l=el('li'),x=el('div','barrao'),i=el('i'),k=el('i');i.style.flex=(base-v)+' 1 0';k.style.flex=v+' 1 0';x.append(i,k);l.append(par(a,s),el('b','','−'+rs(v)),x);return l}));
+  // liquidez
+  const se=soma(K.I.filter(x=>/^tesouro selic/i.test(x.n)).map(x=>x.v)),fo=Math.max(0,K.fora||0),pr=K.I.filter(x=>x.b),p=soma(pr.map(x=>x.v)),me=base-se-fo-p,V=agrupa(pr.filter(x=>x.t),x=>x.t.slice(0,4)).sort((a,b)=>a.n<b.n?-1:1);
+  poe('lH',p?`${P0(p/base)} do dinheiro está preso até ${V[0]?.n||'o vencimento'} ou depois`:'Nada está preso até o vencimento');poe('lP',p?'Sair antes de um CDB exige vender com desconto, se houver comprador.':'Todo o dinheiro pode sair em poucos dias.');
+  const S=[['Sai em um dia, sem susto',se+fo,'var(--c1)',fo?'Tesouro Selic e o que está fora da B3':'Tesouro Selic'],['Sai em poucos dias, com preço do dia',me,'var(--c2)','bolsa e Tesouro que oscila'],['Preso até o vencimento',p,'var(--c5)','CDBs']].filter(s=>s[1]>=1);
+  barra('lB',S.map(s=>({v:s[1],cor:s[2]})));$('lL').replaceChildren(...S.map(s=>lin(s[0],rs(s[1]),{cor:s[2],s:`${P0(s[1]/base)}, ${s[3]}`})));
+  $('lV').hidden=$('lC').hidden=!V.length;const mx=Math.max(...V.map(v=>v.v),1);$('lC').replaceChildren(...V.map(v=>{const l=el('li'),i=el('i');i.style.cssText=`height:${v.v/mx*96}px;background:var(--c5)`;l.append(el('b','',F01.format(v.v/1e3)+' mil'),i,el('span','',v.n));return l}));
+};
+const faltas=()=>document.querySelectorAll('.falta').forEach(s=>{s.hidden=!!K;if(K||s.childElementCount)return;const d=el('div','vazio'),o=el('ol'),b=el('label','bt','Abrir planilha da B3');b.htmlFor='fPos';b.prepend(ic('abrir'));
+  const a=el('span','','Entre na ');const k=el('a','','Área do Investidor da B3');k.href='https://www.investidor.b3.com.br/';a.append(k,'.');for(const t of[a,'Abra Posição e baixe em Excel.','Volte aqui e abra o arquivo.']){const l=el('li');l.append(typeof t==='string'?el('span','',t):t);o.append(l)}
+  d.append(el('h2','','Traga sua carteira da B3'),el('p','nota','O app organiza os ativos em pastas, acha a taxa de cada CDB e mostra concentração, liquidez e risco. O arquivo é lido no seu aparelho.'),o,b);s.append(d)});
+
+// ---------- carteira em pastas
+const COR={'CDI e Selic':'var(--c1)',IPCA:'var(--c2)','Bolsa exterior':'var(--c3)','Bolsa Brasil':'var(--c4)',Prefixado:'var(--c5)'},cor=n=>COR[n]||'var(--c6)';
+const abertas=new Set;let vista='x';
+const pasta=(k,t,sub,val,sub2,F,c,d)=>{const e=el('details','pasta'),s=el('summary'),b=el('span','val',val);if(sub2)b.append(el('small','sub',sub2));if(c)s.append(quad(c));s.append(par(t,sub),b,ic('seta','seta'));if(d)s.append(d);const n=el('div','dentro');n.append(...F);e.append(s,n);e.open=abertas.has(k);e.ontoggle=()=>e.open?abertas.add(k):abertas.delete(k);return e};
+const nomeAt=x=>x.x.startsWith('Bolsa')?x.k:x.n;
+const taxaTxt=x=>x.ep||x.p?F01.format((x.ep||x.p)*100)+'% do CDI':x.ea??x.a?F2.format((x.ea??x.a)*100)+'% ao ano':'';
+const folha=(x,modo,t)=>{const b=el('button','folha'),v=el('span','val',modo==='g'?x.g==null?'pôr preço':mais(x.g):rs(x.v)),bo=x.x.startsWith('Bolsa'),tx=taxaTxt(x);b.type='button';
+  const s2=modo==='g'?x.g==null?rs(x.v):P1(x.g/x.pago):x.g!=null&&(bo||x.ap)?`${x.g>=0?'ganha':'perde'} ${rs(Math.abs(x.g))}`:t?'':x.i;if(modo==='g'&&x.g<0)v.classList.add('ruim');if(modo==='g'&&x.g==null)v.style.color='var(--verde)';if(s2)v.append(el('small','sub',s2));
+  b.append(par(t||nomeAt(x),bo?`${F02.format(x.q)} a ${rs2(x.vb/x.q)}${x.e?', emprestada':''}`:[tx&&tx+(x.ep&&Math.abs(x.ep-x.p)>.004?` para você, ${F01.format(x.p*100)}% no contrato`:''),x.t&&!t&&`vence em ${x.b?dmy(num(x.t)):x.t.slice(0,4)}`].filter(Boolean).join(', ')||x.x),v);b.onclick=()=>abreAt(x);return b};
+const ramos=(L,k,tot,modo)=>agrupa(L,nomeAt).map(g=>{const f=L.filter(x=>nomeAt(x)===g.n);return f.length===1?folha(f[0],modo):pasta(k+g.n,g.n,f[0].x.startsWith('Bolsa')?junta(f.map(x=>x.i)):`${f.length} títulos`,rs(g.v),P0(g.v/tot),f.sort((a,b)=>b.v-a.v).map(x=>folha(x,modo,x.x.startsWith('Bolsa')?x.i:`Vence em ${dmy(num(x.t))}`)))});
+const mudou=(a,b)=>{const J=I=>{const m=new Map;for(const x of I){const o=m.get(x.k);if(o){o.q+=x.q;o.v+=x.v}else m.set(x.k,{...x})}return m},A=J(a),B=J(b),m=new Map;
+  for(const k of new Set([...A.keys(),...B.keys()])){const x=A.get(k),y=B.get(k),n=nomeAt(y||x),o=m.get(n)||{n,r:0,m:0,a:0,b:0};
+    if(x&&y){const q=Math.min(x.q,y.q)||1,r=q*(y.v/(y.q||1)-x.v/(x.q||1));o.r+=r;o.m+=y.v-x.v-r}else o.m+=y?y.v:-x.v;o.a+=x?.v||0;o.b+=y?.v||0;m.set(n,o)}
+  return[...m.values()]};
+const carteira=()=>{
+  for(const i of['sPas','sArq'])$(i).hidden=!K;faltas();
+  if(!K){poe('bH','Sua carteira, organizada');poe('bP','Uma planilha da B3 basta para montar tudo.');return}
+  const{p,I,T,Tb,fora,base}=K,n=K.n,G=agrupa(I,x=>x.x).map(g=>({...g,cor:cor(g.n)})),cd=G.find(g=>g.n==='CDI e Selic')?.v||0,i=POS.indexOf(p),ant=POS[i-1];
+  if(fora>0)G.push({n:'Fora da B3',v:fora,k:0,cor:'var(--c6)'});
+  poe('bH',`${P0(cd/base)} do patrimônio acompanha o CDI`);
+  poe('bP',`${rs(T)} em ${I.length} posições da B3 no dia ${dmy(n)}${fora>0?`, mais ${rs(fora)} fora dela`:''}.`);
+  barra('bB',G);
+  const V=[['x','Índice'],['i','Corretora'],['t','Prazo'],...ant?[['m','Mudança']]:[]];if(!V.some(v=>v[0]===vista))vista='x';
+  $('bVis').replaceChildren(...V.map(([k,t])=>{const b=el('button','',t);b.type='button';b.setAttribute('aria-pressed',k===vista);b.onclick=()=>{vista=k;carteira();$('bVis').querySelector('[aria-pressed=true]').focus({preventScroll:true})};return b}));
+  let L,nota='';const c=(v,k)=>`${P0(v/base)}, ${k} ${k>1?'posições':'posição'}`;
+  if(vista==='x')L=G.map(g=>g.k?pasta('x'+g.n,g.n,c(g.v,g.k),rs(g.v),'',ramos(I.filter(x=>x.x===g.n),'x'+g.n,base),g.cor):pasta('xfora',g.n,P0(g.v/base),rs(g.v),'',[el('p','nota',`É o seu total de ${dmy(K.r.n)} menos a soma da B3. Costuma ser caixinha, conta corrente, saldo parado na corretora e cripto. Se não bater com o que você tem, corrija o registro.`)],g.cor));
+  if(vista==='i'){L=agrupa(I,x=>x.i).map(g=>pasta('i'+g.n,g.n,c(g.v,g.k),rs(g.v),'',ramos(I.filter(x=>x.i===g.n),'i'+g.n,base)));if(I.some(x=>x.i===GXP))nota='Para renda fixa e Tesouro, a B3 escreve só o nome do grupo XP e não diz se é Rico, XP ou Clear.'}
+  if(vista==='t'){const f=I.filter(x=>x.t),s=I.filter(x=>!x.t);L=agrupa(f,x=>x.t.slice(0,4)).sort((a,b)=>a.n<b.n?-1:1).map(g=>{const M=f.filter(x=>x.t.startsWith(g.n)).sort((a,b)=>a.t<b.t?-1:1);return pasta('t'+g.n,g.n,`${junta([...new Set(M.map(nomeAt))])}, em ${tempo(Math.max(1,num(M[0].t)-hoje()))}`,rs(g.v),'',M.map(x=>folha(x)))});if(s.length)L.push(pasta('tsem','Sem vencimento',c(soma(s.map(x=>x.v)),s.length),rs(soma(s.map(x=>x.v))),'',ramos(s,'tsem',base)))}
+  if(vista==='m'){const M=mudou(calcula(ant),I),re=soma(M.map(o=>o.r)),mv=soma(M.map(o=>o.m)),F=M.filter(o=>Math.abs(o.r)>=.5||Math.abs(o.m)>=.5).sort((a,b)=>Math.abs(b.r)-Math.abs(a.r)),lo=Math.min(0,...F.map(o=>o.r)),hi=Math.max(0,...F.map(o=>o.r)),mx={t:hi-lo||1,z:-lo/(hi-lo||1)*100};
+    nota=`De ${dmy(num(ant.d))} a ${dmy(n)}, o que ficou na carteira ${re<0?'perdeu':'rendeu'} ${rs(Math.abs(re))}. Compras menos vendas somaram ${rs(mv)}. Dividendos não aparecem na planilha.`;
+    L=F.map(o=>{const d=el('div','folha'),v=el('span','val'+(o.r<0?' ruim':''),Math.abs(o.r)<.5?mais(o.m):mais(o.r));v.append(el('small','sub',`${rs(o.a)} viraram ${rs(o.b)}`));d.append(par(o.n,o.a<.5?'entrou na carteira':o.b<.5?'saiu da carteira':o.m>.5?`mais ${rs(o.m)} em compras`:o.m<-.5?`menos ${rs(-o.m)} em vendas`:'só mudança de preço'),v);if(Math.abs(o.r)>=.5)d.append(divi(o.r,mx));return d})}
+  $('bN').hidden=!nota;poe('bN',nota);$('bL').className='pastas'+(vista==='i'||vista==='t'?' semq':'');$('bL').replaceChildren(...L);
+  poe('aqP',`${Tb-T>50?`Ela soma ${rs(Tb)}, ${rs(Tb-T)} a mais que aqui, porque conta pelo contrato os CDBs que você comprou com desconto. `:''}A posição de ${dmy(n)} está guardada ${p.conta?'na sua conta, e o Claude consegue ler se você pedir':'só neste aparelho'}. Para atualizar, baixe o Excel de Posição na Área do Investidor.`);
+  $('bDl').hidden=POS.length<2;$('bD').replaceChildren(...POS.map(x=>{const o=el('option','',dmy(num(x.d)));o.value=x.d;o.selected=x.d===posD;return o}).reverse());
+};
+$('bD').onchange=e=>{posD=e.target.value;mostra()};
+
+// ---------- meses
+const mesDe=m=>{const a=iniMes(m),h=Math.min(fimMes(m),Math.max(hoje(),R.at(-1).n)),x=X.find(x=>x.mes===m),t={m,x,f:0,b:0,x2:0,s:0,g:0};
+  for(let n=a;n<=h;n++){const d=doDia(n);t.f+=d.f;t.b+=d.b;t.x2+=d.x;t.s+=d.s;t.g+=d.g}t.fixa=t.f+t.b;t.r=t.fixa+t.x2;t.s+=t.g;t.n=t.r-t.s;return t};
+const mesAberto=()=>{if(!X.length)return iso(hoje()).slice(0,7);const n=X.at(-1).ate+1;return n<=hoje()?iso(n).slice(0,7):X.at(-1).fonte==='mao'?X.at(-1).mes:null};
+const nomeMes=m=>MES[+m.slice(5)-1]+' de '+m.slice(0,4);
+const meses=()=>{
+  const u=hoje(),M=[];if(X.length)for(let n=iniMes(X[0].mes);n<=u;n=fimMes(iso(n).slice(0,7))+1)M.push(mesDe(iso(n).slice(0,7)));
+  const ch=M.filter(t=>t.x&&t.x.ate===fimMes(t.m)),d=cfg.bolsa?.valor&&cfg.bolsa.desde?cfg.bolsa.desde.slice(0,7):null,md=l=>soma(l.map(t=>t.n))/l.length,D=ch.filter(t=>d&&t.m>=d),A=ch.filter(t=>!d||t.m<d),ab=mesAberto();
+  poe('eH',!ch.length?'Leia seu extrato para ver quanto sobra':D.length&&A.length?`Sobram ${rs(md(D))} por mês desde a bolsa`:`Sobram ${rs(md(ch.slice(-3)))} por mês`);
+  poe('eP',!X.length?'No app da Nubank, peça o extrato da conta por e-mail e abra aqui o arquivo CSV.':`${D.length&&A.length?`Antes eram ${rs(md(A))}. `:''}É a sua renda menos o que saiu da Nubank.${ab&&X.at(-1).ate<u?` O extrato vai até ${dmy(X.at(-1).ate)}, o resto é estimado.`:''}`);
+  $('bGasto').hidden=!ab||!X.length;$('mCh').hidden=!X.length;if(ab)poe('bGasto',`Digitar ${MES[+ab.slice(5)-1]}`);
+  if(!muda('mes',M,todosM))return;
+  const mx=Math.max(1,...M.map(t=>Math.max(t.r,t.s))),L=M.map(t=>{
+    const semX=!t.x,toca=semX||t.x.fonte==='mao'||t.x.ate<Math.min(u,fimMes(t.m)),B=el(toca?'button':'div','reg');if(toca){B.type='button';B.onclick=()=>abreMes(t.m)}
+    const n=t.n,g=el('span','b'),i=el('i','g'),j=el('i',n<0?'ruim':'');{const k=Math.min(t.s,t.r)/mx*100;i.style.width=`calc(${k}% - 2px)`;j.style.left=k+'%';j.style.width=Math.max(.6,Math.abs(n)/mx*100)+'%';g.append(i,j)}
+    const nm=nomeMes(t.m).replace(' de ',' ');B.append(el('span','d',nm[0].toUpperCase()+nm.slice(1)),el('span','t'+(n<0?' ruim':''),(semX?'cerca de ':n<0?'faltou ':'sobrou ')+rs(semX?n:Math.abs(n))),g,el('span','c',`Renda ${F0.format(t.fixa+Math.min(0,t.x2))}${t.x2>=.5?`, extras ${F0.format(t.x2)}`:''}`),el('span','f',`gastos ${semX?'estimados ':t.x.fonte==='mao'?'digitados ':''}${F0.format(t.s)}`));
+    const l=el('li');l.append(B);return l}).reverse();
+  const corta=!todosM&&L.length>8;$('mes').replaceChildren(...(corta?L.slice(0,6):L));$('bMeses').hidden=!corta;poe('bMeses',`Ver os ${L.length} meses`);
+};
+$('bMeses').onclick=()=>{todosM=true;meses()};
+
+// ---------- tabela completa
+const numeros=()=>{const n=v=>sinal(Math.round(v))+F0.format(Math.abs(v));$('tab').tBodies[0].replaceChildren(...an.pts.map((p,i)=>{const r=el('tr'),a=R[an.i0+i],q=an.ps[i-1];[dmy(p.n).slice(0,6)+dmy(p.n).slice(8),F2.format(p.v),i&&a.aporte?n(a.aporte):'',q?n(q.gu):'',q?n(q.re):'',q?n(q.cd):''].forEach(x=>r.append(el('td','',x)));return r}))};
+$('bCop').onclick=async()=>{const t=['Data','Total','Aporte','Guardou','Rendeu','No CDI'].join('\t')+'\n'+an.pts.map((p,i)=>{const a=R[an.i0+i],q=an.ps[i-1];return[dmy(p.n),F2.format(p.v),F2.format(i?a.aporte:0),q?F2.format(q.gu):'',q?F2.format(q.re):'',q?F2.format(q.cd):''].join('\t')}).join('\n');
+  try{await navigator.clipboard.writeText(t);avisa('Tabela copiada')}catch{const s=getSelection();s.selectAllChildren($('tab'));avisa('Não deu para copiar. A tabela ficou selecionada.')}};
+
+// ---------- avisos e gravação
+let relogio;const avisa=(t,desfaz)=>{const a=$('aviso'),b=a.lastElementChild;a.firstElementChild.textContent=t;b.hidden=!desfaz;b.onclick=()=>{a.hidden=true;desfaz?.()};a.hidden=false;clearTimeout(relogio);relogio=setTimeout(()=>a.hidden=true,desfaz?9000:4500)};
+const textoErro=e=>e?.code==='invalid_argument'?'Você está só vendo esta página, então nada foi salvo.':'Não deu para salvar agora. Tente de novo em instantes.', falhou=e=>avisa(textoErro(e));
+let fila=Promise.resolve(),pend=0;
+const salvaCfg=p=>{if(!cfgRef)return;cfg={...cfg,...p};mostra();const c=JSON.parse(JSON.stringify(cfg));pend++;fila=fila.then(()=>cfgRef.set(c)).catch(falhou).finally(()=>pend--)};
+const doc=r=>({data:iso(r.n),total:r.total,aporte:r.aporte||0,dia:r.dia==null?null:iso(r.dia),guardado:r.guardado??null});
+
+// ---------- registrar, corrigir, apagar
+const dlg=$('dlg');let editando=null,B3=0,lidaReg=null;
+const vizinhos=()=>{ // período a que os campos se referem
+  const d=$('fData').value,n=d?num(d):null,a=n==null?null:R.filter(r=>r!==editando&&r.n<n).at(-1);
+  $('bUsaB3').hidden=!(K&&n!=null&&Math.abs(n-K.n)<=10)||!$('b3').hidden;if(K)poe('bUsaB3',`Usar a B3 de ${dmy(K.n)}, ${rs(K.T)}`);
+  $('fFluxo').hidden=!a;if(!a)return;poe('fSum',`Entrou dinheiro novo desde ${dm(a.n)}?`);$('fDia').min=iso(a.n);$('fDia').max=d;
+  let t=0;for(let k=a.n+1;k<=n;k++)t+=doDia(k).t;poe('fGuS',`Vazio, a conta usa o extrato, ${rs(t)}.`)};
+const abre=(r=null,foco)=>{
+  editando=r;poe('fT',r?'Corrigir registro':'Registrar total');$('bApaga').hidden=!r;$('fErro').hidden=true;
+  $('fData').value=iso(r?r.n:hoje());$('fTotal').value=r?escreve(r.total):'';$('fAporte').value=r?.aporte?escreve(r.aporte):'';$('fDia').value=r?.dia!=null?iso(r.dia):'';$('fGuard').value=r?escreve(r.guardado):'';
+  B3=0;lidaReg=null;$('b3').hidden=true;$('fB3').value=$('fFora').value='';vizinhos();$('fFluxo').open=!!(foco&&foco!=='fTotal'||r?.aporte||r?.guardado!=null);dlg.showModal();$(foco||(r?'fT':'fTotal')).focus();
+};
+for(const k of['fTotal','fAporte','fGuard','tV'])$(k).addEventListener('blur',e=>{const v=le(e.target.value);if(v!=null&&!isNaN(v))e.target.value=escreve(v)});
+const campos=()=>Object.fromEntries(['fData','fTotal','fAporte','fDia','fGuard'].map(k=>[k,$(k).value]));
+const repoe=v=>{for(const k in v)$(k).value=v[k];vizinhos();$('fFluxo').open=!!(v.fAporte||v.fDia||v.fGuard)};
+$('fData').addEventListener('change',vizinhos);$('bReg').onclick=()=>abre();
+document.querySelectorAll('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+document.querySelectorAll('[data-abre]').forEach(b=>b.onclick=()=>$(b.dataset.abre).showModal());
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();const erro=(t,i)=>{poe('fErro',t);$('fErro').hidden=false;$(i).focus()};
+  const d=$('fData').value,total=le($('fTotal').value),aporte=le($('fAporte').value)??0,gu=le($('fGuard').value),flux=!$('fFluxo').hidden,di=$('fDia').value;
+  if(!d||d<'2025-01-02')return erro('Escolha uma data a partir de 02/01/2025.','fData');
+  if(total==null||!(total>=0))return erro('Digite o total, por exemplo 12.345,67.','fTotal');
+  if(R.some(r=>r!==editando&&r.n===num(d)))return erro('Já existe um registro nessa data. Toque nele em Desempenho para corrigir.','fData');
+  if(flux&&isNaN(aporte))return erro('O valor que entrou não parece um número.','fAporte');
+  if(flux&&gu!=null&&isNaN(gu))return erro('O valor guardado não parece um número.','fGuard');
+  if(flux&&aporte&&di&&(di<$('fDia').min||di>d))return erro(`O dia do aporte fica entre ${dmy(num($('fDia').min))} e ${dmy(num(d))}.`,'fDia');
+  const r={n:num(d),total,aporte:flux?aporte:0,dia:flux&&aporte&&di?num(di):null,guardado:flux?gu:null},novo=!editando,ref=novo?col.doc():col.doc(editando.id);
+  const v=campos(),ed=editando;if(lidaReg)guardaPos(lidaReg.d,lidaReg.itens,true);dlg.close();avisa(novo?'Registro salvo':'Registro corrigido');
+  try{await ref.set(doc(r))}catch(x){$('aviso').hidden=true;abre(ed);repoe(v);erro(textoErro(x),'fTotal')}
+});
+$('bApaga').onclick=async()=>{
+  const r=editando,i=R.indexOf(r),p=R[i+1],passa=p&&i>0&&r.aporte;dlg.close();
+  try{if(passa)await col.doc(p.id).set(doc({...p,aporte:p.aporte+r.aporte,dia:p.dia??r.dia}));await col.doc(r.id).delete();
+    avisa(`Registro de ${dmy(r.n)} apagado.${passa?' O aporte passou para o seguinte.':''}`,async()=>{try{await col.doc(r.id).set(doc(r));if(passa)await col.doc(p.id).set(doc(p))}catch(x){falhou(x)}})}catch(x){falhou(x)}
+};
+const somaB3=()=>{const v=le($('fFora').value);if(v!=null&&isNaN(v))return;$('fTotal').value=F2.format(B3+(v||0))};
+const usaB3=I=>{B3=Math.round(soma(I.map(x=>x.v))*100)/100;resumoB3('b3L',I);$('b3').hidden=false;$('bUsaB3').hidden=true;somaB3();$('fFora').focus()};
+$('bUsaB3').onclick=()=>usaB3(K.I);
+$('fB3').addEventListener('change',async e=>{const a=e.target.files[0];if(!a)return;$('fErro').hidden=true;
+  try{const P=await leB3(await a.arrayBuffer());if(P.neg)throw 0;const d=diaDa(P.itens,a.name)[0];lidaReg={d:iso(d),itens:P.itens};usaB3(calcula(lidaReg))}catch{poe('fErro','Esse arquivo não é a Posição da B3. Na Área do Investidor, abra Posição e baixe em Excel.');$('fErro').hidden=false}e.target.value=''});
+$('fFora').addEventListener('input',somaB3);
+
+// ---------- inflação, IPCA do IBGE em % ao mês
+const IPCA={'2025-09':.48,'2025-10':.09,'2025-11':.18,'2025-12':.33,'2026-01':.33,'2026-02':.7,'2026-03':.88,'2026-04':.67,'2026-05':.58,'2026-06':.16,'2026-07':.07,'2026-08':-.32,'2026-09':.82,'2026-10':.14,'2026-11':.36};
+const ipcas=()=>({...IPCA,...Object.fromEntries(cfg.ipca||[])}), prox=m=>iso(fimMes(m)+1).slice(0,7);
+const ipcaDe=(a,b)=>{const M=ipcas(),u=Object.keys(M).sort().slice(-12),med=u.reduce((f,k)=>f*(1+M[k]/100),1)**(1/u.length);let f=1;
+  for(let n=a;n<b;){const m=iso(n).slice(0,7),z=fimMes(m)+1,fim=Math.min(b,z);f*=(M[m]==null?med:1+M[m]/100)**((fim-n)/(z-iniMes(m)));n=fim}return f-1};
+const ipcaUlt=()=>prox(Object.keys(ipcas()).sort().at(-1)), ipcaFalta=()=>{const m=ipcaUlt();return iso(hoje())>=prox(m)+'-12'?m:null};
+
+// ---------- taxa dos títulos
+// dias úteis entre duas datas, separados pela taxa do CDI de cada trecho
+let SG=new Map;
+const segs=(a,b)=>{const k=a+'_'+b;let r=SG.get(k);if(!r){const T=taxas();r=T.map(t=>[diaria(t[1]),0]);let j=0;for(let n=a;n<b;n++){while(j+1<T.length&&n>=T[j+1][0])j++;if(util(n))r[j][1]++}SG.set(k,r=r.filter(x=>x[1]))}return r};
+const uteis=(a,b)=>segs(a,b).reduce((k,x)=>k+x[1],0), cresce=(S,p)=>S.reduce((v,[c,n])=>v*(1+c*p)**n,1);
+const acha=(f,alvo,lo,hi)=>{for(let i=0;i<55;i++){const m=(lo+hi)/2;f(m)>alvo?hi=m:lo=m}return(lo+hi)/2};
+// taxa do contrato, pelo preço desde a emissão. p é a fração do CDI e a é a taxa ao ano
+const contrato=(x,d)=>{if(!x.em||!(x.u>0))return{};const em=num(x.em),al=x.u/10**Math.floor(Math.log10(x.u)+1e-9);if(em>=d||al<1||al>6)return{};
+  if(x.x==='CDI e Selic'&&em>=taxas()[0][0]){const p=acha(k=>cresce(segs(em,d),k),al,0,4);return p>.5&&p<3.5?{p}:{}}
+  if(x.x==='Prefixado'){const k=uteis(em,d);return k?{a:al**(252/k)-1}:{}}return{}};
+const custos=k=>[MAN[k],MED[k],(cfg.custos||{})[k]].filter(Boolean);
+// valor, custo, ganho e taxa de cada linha. vb é o valor da planilha e v é o valor pelo que a pessoa pagou
+const calcula=p=>{const d=num(p.d),qt=new Map;for(const x of p.itens)if(x.x.startsWith('Bolsa'))qt.set(x.k,(qt.get(x.k)||0)+x.q);
+  return p.itens.map(x=>{const r={...x,vb:x.v};
+    if(x.x.startsWith('Bolsa')){r.qt=qt.get(x.k);const c=custos(x.k).find(c=>c.p>0&&Math.abs(c.q-r.qt)<1e-6);if(c){r.pm=c.p;r.pago=x.q*c.p;r.g=x.v-r.pago}return r}
+    if(x.ap>0){r.pago=x.ap;r.g=x.v-x.ap}
+    Object.assign(r,contrato(x,d));const c=custos(x.k).find(c=>c.v>0&&c.d)||(x.pg>0?{v:x.pg,d:x.em}:null);
+    if(c&&x.t){const dc=num(c.d),ve=num(x.t);r.pago=c.v;r.dc=dc;
+      if(dc<d&&ve>d){if(r.p!=null){r.ep=acha(k=>cresce(segs(dc,ve),k),x.v*cresce(segs(d,ve),r.p)/c.v,0,9);r.v=c.v*cresce(segs(dc,d),r.ep)}
+        else if(r.a!=null){r.ea=(x.v*(1+r.a)**(uteis(d,ve)/252)/c.v)**(252/uteis(dc,ve))-1;r.v=c.v*(1+r.ea)**(uteis(dc,d)/252)}}
+      if(Math.abs(r.v-x.v)<1)r.v=x.v;r.g=r.v-c.v}
+    return r})};
+
+// ---------- posições da B3. Ficam no aparelho, a não ser que a pessoa peça para guardar na conta
+const guarda=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}, pega=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+let POS=[], daConta=[], doAparelho=pega('pat-b3',[]).filter(p=>p?.d&&Array.isArray(p.itens)), posD=null, colB, K=null, MAN=pega('pat-custos',{}), NEG=pega('pat-b3-neg',[]), MED={};
+const agrupa=(I,f)=>{const m=new Map;for(const x of I){const k=f(x);let o=m.get(k);if(!o)m.set(k,o={n:k,v:0,k:0,x});o.v+=x.v;o.k++}return[...m.values()].sort((a,b)=>b.v-a.v)};
+const montaK=()=>{SG.clear();const m=new Map;for(const p of daConta)m.set(p.d,{...p,conta:true});for(const p of doAparelho)m.set(p.d,p);POS=[...m.values()].sort((a,b)=>a.d<b.d?-1:1);if(!POS.some(p=>p.d===posD))posD=POS.at(-1)?.d??null;
+  const p=POS.find(x=>x.d===posD);if(!p){K=null;return}
+  const I=calcula(p),T=soma(I.map(x=>x.v)),Tb=soma(I.map(x=>x.vb)),n=num(p.d),r=R.reduce((a,b)=>!a||Math.abs(b.n-n)<Math.abs(a.n-n)?b:a,null),perto=r&&Math.abs(r.n-n)<=10,fora=perto?r.total-T:null;
+  K={p,I,T,Tb,n,r:perto?r:null,fora,base:fora>0?r.total:T}};
+const guardaPos=async(d,itens,so)=>{const p={d,itens};
+  if(so){doAparelho=doAparelho.filter(x=>x.d!==d).concat(p).sort((a,b)=>a.d<b.d?-1:1).slice(-40);if(!guarda('pat-b3',doAparelho))avisa('Este aparelho não deixou guardar. A carteira some quando você fechar a página.')}
+  else await colB.doc(d).set(p);posD=d;if(an)mostra()};
+// preço médio por dia. Compra e venda no mesmo dia se anulam até a menor quantidade, como na conta do imposto
+const medios=N=>{const m={},D=new Map;for(const[d,k,q,p]of N){const c=d+k;let o=D.get(c);if(!o)D.set(c,o={d,k,c:0,v:0,s:0});q>0?(o.c+=q,o.v+=q*p):o.s-=q}
+  for(const o of[...D.values()].sort((a,b)=>a.d<b.d?-1:1)){const x=m[o.k]??={q:0,p:0},l=o.c-o.s;if(l>0){const a=Math.max(0,x.q);x.p=(a*x.p+l*o.v/o.c)/(a+l)}x.q+=l}return m};
+MED=medios(NEG);
+
+// ---------- ler as planilhas da B3 no próprio aparelho
+const abreZip=b=>{const v=new DataView(b),u=new Uint8Array(b),T=x=>new TextDecoder().decode(x),f={};let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('zip');
+  let p=v.getUint32(e+16,true);for(let i=v.getUint16(e+10,true);i--;){const met=v.getUint16(p+10,true),tam=v.getUint32(p+20,true),n=v.getUint16(p+28,true),o=v.getUint32(p+42,true);
+    f[T(u.subarray(p+46,p+46+n))]=async()=>{const q=o+30+v.getUint16(o+26,true)+v.getUint16(o+28,true),d=u.subarray(q,q+tam);return T(met?await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():d)};
+    p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true)}return f};
+// deixa nomes legíveis e junta as corretoras escritas de jeitos diferentes
+const nomeBom=t=>t.replace(/ - banco multiplo.*$/i,'').replace(/[\s.,]*\b(s\/a|s\.a|sa|ltda|cctvm|ctvm|dtvm)\b\.?/gi,'').replace(/^banco (?!d[oa]s? )/i,'').replace(/[\s.,\-–]+$/,'').toLowerCase().split(/\s+/).map((p,i)=>i&&/^(de|da|do|das|dos|e)$/.test(p)?p:/^(xp|btg|brb|bmg|bv|c6|ftse|etf|bco|cia)$/.test(p)?p.toUpperCase().replace('CIA','Cia'):p==='picpay'?'PicPay':p.charAt(0).toUpperCase()+p.slice(1)).join(' ');
+const GXP='Rico, XP ou Clear', CORR=[[/\brico\b/,'Rico'],[/\bclear\b/,'Clear'],[/\bxp\b/,'XP'],[/\bbtg\b/,'BTG Pactual'],[/^nu\b|nubank|nuinvest|easynvest/,'Nubank'],[/picpay/,'PicPay'],[/banco do brasil|^bb\b/,'Banco do Brasil'],[/itau/,'Itaú'],[/\binter\b/,'Inter']];
+const corretora=(t,conta)=>{const l=limpa(t),n=CORR.find(c=>c[0].test(l))?.[1]||nomeBom(t);if(n!=='XP')return n;const c=String(conta||'').slice(-3);return c?cfg.contas?.[c]||'XP, conta final '+c:GXP};
+const CLA={acoes:'Ações',bdr:'BDR',etf:'ETF','fundo de investimento':'Fundos','renda fixa':'Renda fixa','tesouro direto':'Tesouro Direto'};
+const INDEX=t=>{t=limpa(t||'');return/^(di|cdi|selic)$/.test(t)?'CDI e Selic':/ipca/.test(t)?'IPCA':/pre/.test(t)?'Prefixado':'Outro índice'};
+const VAL=['valor atualizado','valor atualizado curva','valor atualizado mtm','valor atualizado fechamento'];
+const leB3=async b=>{
+  const z=abreZip(b),Y=async p=>z[p]?new DOMParser().parseFromString(await z[p](),'text/xml'):null,tg=(x,t)=>x?[...x.getElementsByTagNameNS('*',t)]:[],txt=x=>tg(x,'t').map(t=>t.textContent).join('');
+  const S=tg(await Y('xl/sharedStrings.xml'),'si').map(txt),rel=Object.fromEntries(tg(await Y('xl/_rels/workbook.xml.rels'),'Relationship').map(r=>[r.getAttribute('Id'),r.getAttribute('Target').replace(/^\/?(xl\/)?/,'xl/')]));
+  const I=[],neg=[],avisos=[],colunas=[];let abas=0,conferidas=0,mov=false;
+  const N=x=>{if(typeof x==='number')return x;x=le(x??'');return x==null||isNaN(x)?null:x};
+  const D=x=>{if(typeof x==='number')return x>20000&&x<90000?Math.round(x)-25569:null;const m=String(x??'').match(/^(\d\d)\/(\d\d)\/(\d{4})/);return m?num(`${m[3]}-${m[2]}-${m[1]}`):null};
+  for(const s of tg(await Y('xl/workbook.xml'),'sheet')){const aba=s.getAttribute('name'),id=s.getAttribute('r:id')||[...s.attributes].find(a=>a.localName==='id')?.value;
+    const L=tg(await Y(rel[id]),'row').map(r=>{const o={};tg(r,'c').forEach((c,i)=>{const t=c.getAttribute('t'),v=tg(c,'v')[0]?.textContent,k=(c.getAttribute('r')||'').replace(/\d/g,'')||i;o[k]=t==='s'?S[v]:t==='inlineStr'?txt(c):t==='str'?v:v===undefined?'':+v});return o});
+    colunas.push(aba+' tem '+Object.values(L[0]||{}).filter(v=>typeof v==='string'&&v&&!/\d{3}/.test(v)).slice(0,24).join(', '));
+    const h=L.slice(0,30).findIndex(r=>Object.values(r).some(v=>/^(produto|codigo de negociacao)$/.test(limpa(String(v))))),cab={};if(h>=0)for(const k in L[h])cab[limpa(String(L[h][k]))]??=k;
+    const c=(r,n)=>cab[n]===undefined?'':r[cab[n]];
+    if(cab['entrada/saida']){mov=true;continue}
+    if(cab['data do negocio']){for(const r of L.slice(h+1)){const d=D(c(r,'data do negocio')),m=String(c(r,'codigo de negociacao')).trim().match(/^([A-Z0-9]{4}\d{1,2})F?$/),q=N(c(r,'quantidade')),p=N(c(r,'preco'));if(d&&m&&q&&p)neg.push([iso(d),m[1],/venda/.test(limpa(String(c(r,'tipo de movimentacao'))))?-q:q,p])}continue}
+    const V=VAL.map(n=>cab[n]).filter(Boolean),tipo=limpa(aba).replace(/^posicao\s*-\s*/,'');if(h<0||!V.length){if(L.length>1)avisos.push(`A aba ${aba} não tem valor de posição e ficou de fora.`);continue}
+    const emp=/^empr/.test(tipo);let soma=0,total=null,sem=0,tom=0;abas++;
+    for(const r of L.slice(h+1)){const prod=String(c(r,'produto')??'').trim();
+      if(!prod||limpa(prod)==='total'){if(soma)for(const k in r)if(typeof r[k]==='number'&&r[k]>0)total=total==null||Math.abs(r[k]-soma)<Math.abs(total-soma)?r[k]:total;continue}
+      const q=N(c(r,'quantidade')),pf=N(c(r,'preco de fechamento'));let v=V.map(k=>N(r[k])).find(v=>v>0);if(!v&&q&&pf)v=q*pf;if(!v){sem++;continue}soma+=v;
+      if(emp&&/tomador/.test(limpa(String(c(r,'natureza'))))){tom+=v;continue}
+      const p=prod.split(' - '),venc=D(c(r,'vencimento')),rf=cab.emissor!==undefined,td=tipo==='tesouro direto',cod=String(rf?c(r,'codigo')||prod:td?prod:c(r,'codigo de negociacao')||p[0]).trim(),em=rf?D(c(r,'data de emissao')):null,u=rf?N(c(r,'preco atualizado curva'))||(q?v/q:null):null,ap=td?N(c(r,'valor aplicado')):null,banco=rf?nomeBom(String(c(r,'emissor')||p.slice(1).join(' - '))):'',
+        pg=rf&&em&&u&&q&&/registrado/.test(limpa(String(c(r,'tipo de regime'))))?Math.round(q*10**Math.floor(Math.log10(u)+1e-9)*100)/100:0; // CDB feito direto no banco, pago no dia da emissão
+      const cl=emp?/3[2-9]$/.test(cod)?'BDR':/11$/.test(cod)?'ETF':'Ações':CLA[tipo]||aba,fora=cl==='BDR'||/internacional/.test(limpa(String(c(r,'tipo'))));
+      I.push({c:cl,k:cod,n:rf?p[0]+' '+banco:td?prod.replace('Aposentadoria Extra ',''):cod,s:rf||td?'':nomeBom(p.slice(1).join(' ')),x:rf||td?INDEX(c(r,'indexador')):fora?'Bolsa exterior':'Bolsa Brasil',i:corretora(String(c(r,'instituicao')),c(r,'conta')),q:q||0,v:Math.round(v*100)/100,...venc?{t:iso(venc)}:{},...em?{em:iso(em)}:{},...u?{u}:{},...ap?{ap}:{},...banco?{b:banco}:{},...pg?{pg}:{},...emp?{e:1}:{}})}
+    if(total!=null)Math.abs(total-soma)<=.05+.01*L.length?conferidas++:avisos.push(`A aba ${aba} soma ${rs2(soma)}, mas a planilha diz ${rs2(total)}.`);
+    if(sem)avisos.push(`${sem} ${sem>1?'linhas':'linha'} da aba ${aba} sem valor.`);if(tom)avisos.push(`${rs2(tom)} em ações que você tomou emprestado ficaram de fora, porque não são suas.`)}
+  if(neg.length)return{neg};if(!I.length)throw Object.assign(Error('vazia'),{colunas,mov});
+  const m=new Map;for(const x of I){const k=[x.k,x.i,x.e].join('|'),o=m.get(k);if(o){o.q+=x.q;o.v=Math.round((o.v+x.v)*100)/100;if(x.ap)o.ap+=x.ap}else m.set(k,x)}
+  return{itens:[...m.values()],avisos,abas,conferidas}};
+// dia da posição. A planilha não diz, mas só no dia certo a taxa dos CDBs fecha redonda, de meio em meio ponto do CDI
+const diaDa=(I,nome)=>{const m=nome.match(/(\d{4}-\d\d-\d\d)/),f=m&&num(m[1])<=hoje()?num(m[1]):hoje(),C=I.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u),r=[];SG.clear();
+  if(C.length>1)for(let d=f,k=0;k<20;d--,k++){if(!util(d))continue;const e=C.map(x=>contrato(x,d).p).filter(p=>p!=null).map(p=>Math.abs(p*200-Math.round(p*200))/2).sort((a,b)=>a-b),m=Math.max(2,Math.ceil(e.length*.8));if(e.length>1)r.push([soma(e.slice(0,m))/m,d])}
+  r.sort((a,b)=>a[0]-b[0]);if(r.length>1&&r[0][0]<.02&&r[1][0]>r[0][0]*4+.02)return[r[0][1],C.length];let d=f-1;while(!util(d))d--;return[d,0]};
+const resumoB3=(id,I)=>$(id).replaceChildren(...agrupa(I,x=>x.c).map(o=>lin(`${o.n}, ${o.k} ${o.k>1?'linhas':'linha'}`,rs2(o.v))),lin('Soma',rs2(soma(I.map(x=>x.v))),{c:'tot'}));
+const ruimB3=e=>{const c=e?.colunas?.some(c=>c.length>12)&&!e.mov;poe('xP',e?.mov?'Esse é o extrato de Movimentação. O app usa os arquivos de Posição e de Negociação, na mesma Área do Investidor.':c?'É uma planilha, mas não achei a coluna Valor Atualizado. Se for mesmo da B3, copie os nomes das colunas e mande no chat. Vão só os títulos, sem nenhum valor.':'Na Área do Investidor da B3, abra Posição e baixe em Excel. O arquivo termina em xlsx.');$('xC').hidden=!c;$('xC').onclick=async()=>{try{await navigator.clipboard.writeText(e.colunas.join('\n'));avisa('Nomes das colunas copiados')}catch{poe('xP',e.colunas.join('. '))}};$('dRuim').showModal();$('xT').focus()};
+const somaNeg=n=>{const D=n.map(t=>t[0]).sort(),a=D[0],b=D.at(-1);NEG=NEG.filter(t=>t[0]<a||t[0]>b).concat(n);MED=medios(NEG);const ok=guarda('pat-b3-neg',NEG);mostra();
+  const f=K?K.I.filter(x=>x.x.startsWith('Bolsa')&&x.g==null).length:0;avisa(`${n.length} negociações lidas, de ${dmy(num(a))} a ${dmy(num(b))}.${f?` ${f} ${f>1?'posições seguem':'posição segue'} sem preço, porque a compra é de outra data.`:''}${ok?'':' Este aparelho não deixou guardar.'}`)};
+let lida=null;
+const abreB3=e=>{const F=[...e.target.files];e.target.value='';leArquivosB3(F)};
+const leArquivosB3=async F=>{if(!F.length||!an)return;const pos=[],neg=[];
+  for(const a of F){try{const P=await leB3(await a.arrayBuffer());P.neg?neg.push(...P.neg):pos.push({...P,dia:diaDa(P.itens,a.name)})}catch(x){return ruimB3(x)}}
+  if(neg.length)somaNeg(neg);if(!pos.length)return;
+  if(pos.length>1){for(const p of pos)await guardaPos(iso(p.dia[0]),p.itens,true);return avisa(`${pos.length} posições lidas e guardadas neste aparelho`)}
+  lida=pos[0];const[d,k]=lida.dia;poe('pR',`${lida.itens.length} ${lida.itens.length>1?'posições':'posição'} em ${lida.abas} ${lida.abas>1?'abas':'aba'}. ${lida.conferidas===lida.abas?'A soma de cada aba bate com o total da planilha.':`${lida.conferidas} de ${lida.abas} abas batem com o total da planilha.`}`);
+  resumoB3('pL',lida.itens);$('pA').hidden=!lida.avisos.length;poe('pA',lida.avisos.join(' '));poe('pDs',k?`A planilha não diz o dia. O app achou este porque só nele a taxa dos seus ${k} CDBs fecha redonda.`:'A planilha não diz. É o dia que você escolheu no site da B3, normalmente o último dia útil.');
+  $('pE').hidden=true;$('pD').value=iso(d);$('pS').checked=true;$('dPos').showModal();$('pT').focus()};
+$('fPos').addEventListener('change',abreB3);$('fNeg').addEventListener('change',abreB3);
+$('fmPos').addEventListener('submit',async e=>{e.preventDefault();const d=$('pD').value;if(!d||d<'2020-01-01'||num(d)>hoje()){poe('pE','Escolha o dia da posição, até hoje.');$('pE').hidden=false;return}
+  const so=$('pS').checked||!colB;$('dPos').close();try{await guardaPos(d,lida.itens,so);avisa('Carteira atualizada');location.hash='carteira'}catch(x){falhou(x)}});
+$('bApPos').onclick=async()=>{const p=POS.find(x=>x.d===posD);if(!p)return;const c=daConta.find(x=>x.d===p.d),l=doAparelho.find(x=>x.d===p.d);
+  try{if(l){doAparelho=doAparelho.filter(x=>x!==l);guarda('pat-b3',doAparelho)}if(c)await colB.doc(c.d).delete()}catch(x){return falhou(x)}
+  if(c)daConta=daConta.filter(x=>x!==c);mostra();avisa(`Posição de ${dmy(num(p.d))} apagada`,()=>guardaPos(p.d,p.itens,!c).catch(falhou))};
+
+// ---------- detalhe de um ativo e quanto a pessoa pagou
+let atv=null;
+const abreAt=x=>{atv=x;const bo=x.x.startsWith('Bolsa'),rf=!!x.b,L=[],t=(a,b,o)=>b&&L.push(lin(a,b,o));$('tE').hidden=true;
+  poe('tT',x.n);poe('tP',[bo&&x.s,x.t&&`Vence em ${dmy(num(x.t))}`,`${x.i}`,rf&&`código ${x.k}`].filter(Boolean).join(', ')+'.');
+  if(bo){t('Quantidade'+(x.qt!==x.q?' nesta corretora':''),F02.format(x.q));t('Preço',rs2(x.vb/x.q))}
+  t(rf&&Math.abs(x.vb-x.v)>1?'Vale hoje para você':'Vale hoje',rs2(x.v));if(rf&&Math.abs(x.vb-x.v)>1)t('Pelo contrato, como na planilha',rs2(x.vb));
+  if(x.pago)t(bo?'Preço médio':x.dc?`Você pagou em ${dmy(x.dc)}`:'Você aplicou',rs2(bo?x.pm:x.pago));if(x.g!=null)t('Ganho',`${x.g>0?'+':''}${rs2(x.g)}, ${P1(x.g/x.pago)}`,{ruim:x.g<0});
+  if(x.ep&&Math.abs(x.ep-x.p)>.004){t('Taxa para você',F01.format(x.ep*100)+'% do CDI');t('Taxa do contrato',F01.format(x.p*100)+'% do CDI')}else t('Taxa',taxaTxt(x));
+  if(!bo&&!rf&&x.t&&!/^tesouro selic/i.test(x.n))t('Se o juro real subir 1 ponto',`${P1(juro1(x))}`,{ruim:true});
+  $('tL').replaceChildren(...L);$('tC').hidden=$('tS').hidden=!bo&&!rf;$('tDl').hidden=bo;poe('tVl',bo?'Preço médio de compra':'Quanto você pagou');$('tV').value=x.pago&&(bo||x.dc)?F2.format(bo?x.pm:x.pago):'';$('tD').value=x.dc?iso(x.dc):'';$('tD').max=iso(K.n);
+  poe('tN',rf?'Se você comprou no mercado secundário, use o valor da nota. O app acha a sua taxa.':bo?`Preço médio das ${F02.format(x.qt)} unidades, somando todas as corretoras.`:'');$('tN').hidden=!bo&&!rf;$('dAt').showModal();$('tT').focus()};
+$('fAt').addEventListener('submit',e=>{e.preventDefault();const v=le($('tV').value),bo=atv.x.startsWith('Bolsa'),d=$('tD').value,er=(t,i)=>{poe('tE',t);$('tE').hidden=false;$(i).focus()};
+  if(v!=null&&!(v>0))return er('Digite um valor, por exemplo 1.250,00.','tV');if(v!=null&&!bo&&(!d||num(d)>K.n||atv.em&&d<atv.em))return er(`Escolha o dia da compra, entre ${dmy(num(atv.em||'2020-01-01'))} e ${dmy(K.n)}.`,'tD');
+  const c=v==null?null:bo?{q:atv.qt,p:v}:{v,d};$('dAt').close();
+  if(K.p.conta){const o={...(cfg.custos||{})};if(c)o[atv.k]=c;else delete o[atv.k];delete MAN[atv.k];guarda('pat-custos',MAN);salvaCfg({custos:o})}else{if(c)MAN[atv.k]=c;else delete MAN[atv.k];guarda('pat-custos',MAN);mostra()}
+  avisa(c?'Preço de compra salvo':'Preço de compra apagado')});
+
+// ---------- ler o extrato da Nubank
+const MS='jan fev mar abr mai jun jul ago set out nov dez'.split(' ');
+const MEU=/^(aplicacao|resgate) (rdb|fundo)|^transferencia de saldo nuinvest|^(compra|venda) de (bdr|acao|acoes|fii|etf|cripto)|^credito em conta/;
+const leExtrato=(t,arq)=>{
+  const L=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()),eu=limpa(cfg.nome||''),rp=(cfg.repasse||[]).map(limpa).filter(Boolean),M={},veio=[],mm=k=>M[k]??={mes:k,dias:{},ult:0,grandes:[]};
+  if(!L.length||!/^"?data"?,"?valor"?,/i.test(L[0]))throw Error('formato');
+  const q=arq.match(/_(\d\d)([a-z]{3})(\d{4})_(\d\d)([a-z]{3})(\d{4})/i),dt=(d,m,a)=>{const i=MS.indexOf(m.toLowerCase());return i<0?null:Date.UTC(+a,i,+d)/DIA},de=q&&dt(q[1],q[2],q[3]),ate=q&&dt(q[4],q[5],q[6]);if(de)mm(iso(de).slice(0,7));
+  for(const l of L.slice(1)){const m=l.match(/^"?(\d\d)\/(\d\d)\/(\d{4})"?,"?(-?\d+(?:\.\d+)?)"?,(?:"[^"]*"|[^,]*),(.*)$/);if(!m)throw Error('linha');
+    const n=num(`${m[3]}-${m[2]}-${m[1]}`),v=+m[4],x=mm(`${m[3]}-${m[2]}`),d=limpa(m[5].replace(/^"|"$/g,'')),quem=d.split(' - ')[1]||'';x.ult=Math.max(x.ult,n);
+    if(MEU.test(d)||eu&&d.includes(eu))continue;
+    if(v>=5000&&!d.startsWith('estorno')){x.grandes.push([n,v]);continue}
+    const o=x.dias[+m[1]]??={d:+m[1],e:0,s:0,p:0};
+    if(rp.some(r=>d.includes(r)))o.p-=v;else if(d.startsWith('estorno'))o.s-=v;else if(v>0){o.e+=v;veio.push([quem,v,n])}else if(veio.some(r=>r[0]===quem&&r[1]===-v&&n-r[2]<=15))o.e+=v;else o.s-=v}
+  const c=v=>Math.round(v*100)/100;
+  return Object.values(M).map(x=>{const f=fimMes(x.mes),a=ate&&iso(ate).slice(0,7)===x.mes?ate:f<hoje()?f:x.ult||iniMes(x.mes);return{grandes:x.grandes,doc:{mes:x.mes,fonte:'nubank',ate:iso(Math.min(a,f)),dias:Object.values(x.dias).map(o=>({d:o.d,e:c(o.e),s:c(o.s),...c(o.p)?{p:c(o.p)}:{}})).filter(o=>o.e||o.s||o.p).sort((a,b)=>a.d-b.d)}}}).sort((a,b)=>a.doc.mes<b.doc.mes?-1:1)};
+$('fExt').addEventListener('change',e=>{const F=[...e.target.files];e.target.value='';leExtratos(F)});
+const leExtratos=async F=>{if(!F.length||!colX)return;
+  let P;try{P=(await Promise.all(F.map(async a=>leExtrato(await a.text(),a.name)))).flat()}catch{return avisa('Esse arquivo não é o CSV do extrato da conta Nubank.')}
+  try{for(const p of P)await colX.doc(p.doc.mes).set(p.doc)}catch(x){return falhou(x)}
+  const g=P.flatMap(p=>p.grandes).filter(([n,v])=>!R.some(r=>r.aporte>=v&&Math.abs(r.n-n)<45)),u=P.at(-1).doc,E=soma(u.dias.map(d=>d.e)),S=soma(u.dias.map(d=>d.s)),nm=nomeMes(u.mes);
+  avisa((P.length>1?`${P.length} meses lidos.`:`${nm[0].toUpperCase()+nm.slice(1)} lido. Entrou ${rs(E)} e saiu ${rs(S)}.`)+(g.length?` ${rs(g[0][1])} de ${dmy(g[0][0])} ficou de fora, registre como aporte.`:''))};
+
+// ---------- digitar o gasto e mudar a renda
+let mesG=null;const dMes=$('dMes');
+const abreMes=m=>{mesG=m;const x=X.find(x=>x.mes===m);$('gCampo').hidden=!m;$('gRenda').hidden=!!m;poe('mesT',m?`Quanto saiu em ${MES[+m.slice(5)-1]}`:'Minha renda');$('gErro').hidden=true;
+  if(m){const f=Math.min(hoje(),fimMes(m));let s=0;for(let n=iniMes(m);n<=f;n++)if(semanaEm(n))s++;poe('gVl',`Saiu até ${dm(f)}`);poe('gS',`A renda sai de ${s} ${s>1?'semanas':'semana'} de ${rs(cfg.semana||0)}${cfg.bolsa?.valor?' mais a bolsa':''}. Quando você ler o extrato do mês, ele substitui este valor.`);$('gV').value=x?.fonte==='mao'?escreve(x.sai):''}
+  $('gSem').value=escreve(cfg.semana??null);$('gBol').value=escreve(cfg.bolsa?.valor??null);$('gDes').value=cfg.bolsa?.desde||'';$('gNom').value=cfg.nome||'';$('gRep').value=(cfg.repasse||[]).join(', ');dMes.showModal();$(m?'gV':'mesT').focus()};
+$('bGasto').onclick=()=>abreMes(mesAberto());$('bRenda').onclick=()=>abreMes(null);
+$('fMes').addEventListener('submit',async e=>{e.preventDefault();const er=(t,i)=>{poe('gErro',t);$('gErro').hidden=false;$(i).focus()},v=le($('gV').value),s=le($('gSem').value),b=le($('gBol').value),d=$('gDes').value;
+  if(mesG){if(!(v>=0&&v!=null))return er('Digite quanto saiu, por exemplo 950.','gV');dMes.close();
+    try{await colX.doc(mesG).set({mes:mesG,fonte:'mao',ate:iso(Math.min(hoje(),fimMes(mesG))),sai:v});avisa(`Gasto de ${MES[+mesG.slice(5)-1]} salvo`)}catch(x){falhou(x)}return}
+  if(s!=null&&!(s>=0))return er('O valor por semana não parece um número.','gSem');if(b!=null&&!(b>=0))return er('O valor da bolsa não parece um número.','gBol');if(b&&!d)return er('Escolha desde quando você recebe a bolsa.','gDes');
+  dMes.close();salvaCfg({semana:s??0,bolsa:b?{valor:b,desde:d}:null,nome:$('gNom').value.trim(),repasse:$('gRep').value.split(',').map(t=>t.trim()).filter(Boolean)});avisa('Renda salva')});
+
+// ---------- CDI, inflação e ajustes
+let copomAberto=null;
+const abreCdi=n=>{copomAberto=n??null;let d=n==null?hoje():n+1;while(!util(d))d++;poe('cT',n==null?'Atualizar o CDI':`O Copom decidiu em ${dmy(n)}`);poe('cP',n==null?'Digite a nova taxa e o dia em que ela começou a valer.':'Digite o CDI que passou a valer. Em 2025 e 2026 ele ficou sempre 0,10 ponto abaixo da Selic. Se nada mudou, só salve.');
+  $('cDia').value=iso(d);$('cTaxa').value=F02.format(taxas().filter(t=>t[0]<=d).at(-1)[1]);$('cErro').hidden=true;$('dCdi').showModal()};
+$('fCdi').addEventListener('submit',e=>{e.preventDefault();const d=$('cDia').value,t=le($('cTaxa').value);if(!d||d<'2025-01-02'||!(t>0&&t<100)){poe('cErro','Confira a data e a taxa, por exemplo 13,65.');$('cErro').hidden=false;return}
+  const v=taxas().filter(x=>x[0]<=num(d)).at(-1),igual=v&&v[1]===t,p={};if(!igual)p.cdi=(cfg.cdi||[]).filter(x=>x[0]!==d).concat([[d,t]]);if(copomAberto!=null)p.cdiVisto=iso(copomAberto);
+  $('dCdi').close();salvaCfg(p);avisa(igual?'CDI conferido':'CDI atualizado')});
+let mesI=null;
+const abreIpca=()=>{mesI=ipcaUlt();poe('iL',`IPCA de ${nomeMes(mesI)}`);$('iV').value='';$('iE').hidden=true;$('dIpca').showModal();$('iV').focus()};
+$('fIpca').addEventListener('submit',e=>{e.preventDefault();const v=le($('iV').value);if(v==null||!(Math.abs(v)<5)){poe('iE','Digite a variação do mês, por exemplo 0,36.');$('iE').hidden=false;return}$('dIpca').close();salvaCfg({ipca:(cfg.ipca||[]).filter(x=>x[0]!==mesI).concat([[mesI,v]])});avisa('Inflação atualizada')});
+$('bAju').onclick=()=>{const t=taxas().filter(x=>x[0]<=hoje()).at(-1),u=Object.keys(ipcas()).sort().at(-1),D=$('dAju');
+  $('jL').replaceChildren(...[['Minha renda',`${rs(cfg.semana||0)} por semana${cfg.bolsa?.valor?`, mais ${rs(cfg.bolsa.valor)} de bolsa`:''}`,()=>abreMes(null)],['CDI',`${F2.format(t[1])}% ao ano desde ${dmy(t[0])}`,()=>abreCdi(copomPendente())],['Inflação',`IPCA até ${nomeMes(u)}`,abreIpca],['Como as contas são feitas','Regras, fontes e tabela completa',()=>$('dMet').showModal()],...maisAjustes.map(f=>f()).filter(Boolean)].map(([a,b,f])=>{const x=el('button');x.type='button';x.style.gridTemplateColumns='minmax(0,1fr) 20px';x.append(par(a,b),ic('seta','seta'));x.onclick=()=>{D.close();f()};return x}));D.showModal();$('jT').focus()};
+
+// ---------- só na versão fora do Claude. Backup, instalação, taxas do Banco Central e arquivos recebidos
+document.querySelector('.mar').hidden=true;
+const salvaBackup=async()=>{const f=new File([JSON.stringify(claude.backup())],`patrimonio-${iso(hoje())}.json`,{type:'application/json'});
+  try{if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'Backup do patrimônio'});else{const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2e4)}
+    guarda('pat-salvo',Date.now());mostra();avisa('Backup salvo. Guarde o arquivo em um lugar seu, como o Google Drive.')}catch(e){if(e?.name!=='AbortError')avisa('Não deu para salvar o backup.')}};
+const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
+const restauraBackup=async a=>{try{const antes=claude.restaura(JSON.parse(await a.text()));if(Object.keys(antes.dados.registros).length)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)}catch{avisa('Esse arquivo não é um backup deste app.')}};
+fBack.addEventListener('change',e=>{const a=e.target.files[0];e.target.value='';if(a)restauraBackup(a)});
+
+// instalar na tela inicial
+let convite=null;const instalado=()=>matchMedia('(display-mode: standalone)').matches;
+const instala=async()=>{const c=convite;convite=null;await c?.prompt();mostra()};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();convite=e;mostra()});addEventListener('appinstalled',()=>{convite=null;guarda('pat-inst',1);mostra();avisa('App instalado na tela inicial')});
+if(instalado())guarda('pat-inst',1);
+// o convite some quando o app já abriu pelo ícone ou quando a pessoa dispensa. Sem o botão do navegador, ensina o caminho do menu
+const cInst=el('div','convite'),pInst=el('p'),bInst=el('button','bt','Instalar'),nInst=el('button','lk','Agora não');let esperou=false;cInst.id='cInst';cInst.hidden=true;bInst.type=nInst.type='button';bInst.style.margin='0';
+{const b=el('div','bts');b.style.alignItems='center';b.append(bInst,nInst);cInst.append(el('h2','','Deixe o app na tela inicial'),pInst,b);$('cB3').before(cInst)}
+bInst.onclick=instala;nInst.onclick=()=>{guarda('pat-inst',1);mostra()};setTimeout(()=>{esperou=true;mostra()},4e3);
+ganchos.push(()=>{cInst.hidden=!R.length||instalado()||!!pega('pat-inst',0)||!(convite||esperou);bInst.hidden=!convite;pInst.textContent=convite?'Ele abre com um toque e funciona sem internet.':'No menu de três pontos do Chrome, toque em Adicionar à tela inicial e depois em Instalar. Ele passa a abrir com um toque, até sem internet.'});
+
+// primeira abertura
+const zero=el('div','bts');zero.style.marginTop='14px';{const l=el('label','bt','Restaurar backup');l.htmlFor='fBack';l.style.cssText='background:var(--lima);color:#00392f';l.prepend(ic('abrir'));zero.append(l)}$('tSub').after(zero);
+ganchos.push(()=>{zero.hidden=R.length>0});
+
+const botaoLinha=(t,s,f,n)=>{const a=linhaLink('info',t,s,'#resumo',n);a.onclick=e=>{e.preventDefault();f()};return a};
+maisAvisos.push(()=>{const s=pega('pat-salvo',0),m=pega('pat-mudou',0);return m>s&&Date.now()-s>30*864e5&&botaoLinha('Faça um backup','Seus dados só existem neste aparelho',salvaBackup,'abrir')});
+maisAjustes.push(()=>convite&&!instalado()&&['Instalar na tela inicial','Abre com um toque e funciona sem internet',instala]);
+maisAjustes.push(()=>{const s=pega('pat-salvo',0);return['Salvar backup',s?`Último em ${dmy(Math.floor((s-new Date().getTimezoneOffset()*6e4)/864e5))}`:'Um arquivo com tudo o que está no app',salvaBackup]});
+maisAjustes.push(()=>['Restaurar backup','Troca o que está no app pelo que está no arquivo',()=>fBack.click()]);
+
+// CDI e IPCA direto do Banco Central. O app só pergunta a taxa e não envia nenhum dado
+const taxasBC=async()=>{if(!temC||navigator.onLine===false||Date.now()-pega('pat-taxas',0)<432e5)return;
+  const busca=async(s,a)=>{if(a>hoje())return[];const c=new AbortController,t=setTimeout(()=>c.abort(),9e3);try{const r=await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${s}/dados?formato=json&dataInicial=${encodeURIComponent(dmy(a))}&dataFinal=${encodeURIComponent(dmy(hoje()))}`,{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(r.status===404)return[];if(!r.ok)throw Error(r.status);return(await r.json()).map(x=>[num(String(x.data).split('/').reverse().join('-')),+x.valor]).filter(x=>isFinite(x[0])&&isFinite(x[1]))}finally{clearTimeout(t)}};
+  try{const p={},T=taxas(),u=T.at(-1),d=await busca(12,u[0]);let at=u[1];const novas=[];
+    for(const[n,v]of d){const t=Math.round(((1+v/100)**252-1)*1e4)/100;if(t>0&&t<60&&Math.abs(t-at)>.011){novas.push([iso(n),t]);at=t}}
+    if(novas.length)p.cdi=(cfg.cdi||[]).filter(x=>!novas.some(y=>y[0]===x[0])).concat(novas);const cp=copomPendente(),fim=d.at(-1)?.[0];if(cp!=null&&fim>cp)p.cdiVisto=iso(fim-1);
+    const i=(await busca(433,num(ipcaUlt()+'-01'))).map(([n,v])=>[iso(n).slice(0,7),v]).filter(([m,v])=>Math.abs(v)<5&&ipcas()[m]==null);if(i.length)p.ipca=(cfg.ipca||[]).concat(i);
+    guarda('pat-taxas',Date.now());if(Object.keys(p).length){salvaCfg(p);if(novas.length||i.length)avisa(`${novas.length&&i.length?'CDI e inflação atualizados':novas.length?'CDI atualizado':'Inflação atualizada'} pelo Banco Central`)}
+  }catch{}};
+
+// arquivos que chegam pelo botão compartilhar do Android
+const recebe=async F=>{const e=n=>F.filter(f=>f.name.toLowerCase().endsWith(n)),j=e('.json'),c=e('.csv'),x=F.filter(f=>!j.includes(f)&&!c.includes(f));if(j.length)return restauraBackup(j[0]);if(c.length)await leExtratos(c);if(x.length){if(!an)return avisa('Registre dois totais ou restaure um backup antes de abrir a planilha.');await leArquivosB3(x)}};
+let partiu=false;ganchos.push(()=>{if(partiu||!temR||!temC||!temX)return;partiu=true;setTimeout(async()=>{
+  const q=new URLSearchParams(location.search);if(location.search)history.replaceState(null,'',location.pathname+location.hash);
+  if(sessionStorage.getItem('pat-volta')){sessionStorage.removeItem('pat-volta');const a=sessionStorage.getItem('pat-antes');sessionStorage.removeItem('pat-antes');avisa('Backup restaurado',a?()=>{claude.restaura(JSON.parse(a));location.reload()}:null)}
+  if(q.get('acao')==='registrar')abre();
+  if(q.has('recebido')&&self.caches){const k=await caches.open('pat-recebidos'),F=[];for(const r of await k.keys()){const v=await k.match(r);F.push(new File([await v.blob()],decodeURIComponent(v.headers.get('x-nome')||'arquivo')));await k.delete(r)}if(F.length)await recebe(F)}
+  taxasBC()},60)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&partiu)taxasBC()});
+if('serviceWorker'in navigator){const tinha=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});let ja=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(tinha&&!ja){ja=true;avisa('O app tem uma versão nova',()=>location.reload());$('aviso').lastElementChild.textContent='Atualizar'}})}
+
+// ---------- partida
+const inicio=async d=>{
+  const demora=setTimeout(()=>{if(!temR){poe('tRot','Seus registros estão demorando');poe('tSub','Eles aparecem aqui assim que o servidor responder.')}},10000);
+  const fora=()=>{clearTimeout(demora);poe('tRot','Abra pelo claude.ai para ver seus registros');poe('tSub','Os dados ficam guardados na sua conta, e só você tem acesso.');semDados('Abra pelo claude.ai para ver seus dados')};
+  if(!window.claude?.use)return fora();
+  const[a,b]=await Promise.all([claude.use('db'),claude.use('user')]),id=await b?.id();
+  if(!a||!id)return fora();
+  db=a;col=db.collection(`data/users/${id}/lists/registros`);colX=db.collection(`data/users/${id}/lists/extrato`);colB=db.collection(`data/users/${id}/lists/b3`);cfgRef=db.doc(`data/users/${id}/ajustes`);
+  const caiu=()=>{clearTimeout(demora);if(!temR){poe('tRot','Não deu para carregar');poe('tSub','Feche e abra a página de novo em alguns minutos.');semDados('Não deu para carregar','Feche e abra a página de novo em alguns minutos.')}else avisa('A conexão caiu. O que está na tela pode estar desatualizado.')};
+  let voltou=false;const volta=()=>{if(voltou||!temR||!temC||!temX)return;voltou=true;if(d?.v){abre(R.find(r=>r.id===d.id)||null);repoe(d.v)}else if(d?.g){abreMes(d.g.m);for(const k in d.g.v)$(k).value=d.g.v[k]}};
+  col.onSnapshot(s=>{if(s.docs.length||!s.metadata.fromCache){clearTimeout(demora);temR=true}
+    R=s.docs.map(x=>{const v=x.data();return{id:x.id,n:/^\d{4}-\d\d-\d\d$/.test(v.data)?num(v.data):NaN,total:+v.total,aporte:+v.aporte||0,dia:v.dia?num(v.dia):null,guardado:v.guardado==null?null:+v.guardado}}).filter(r=>isFinite(r.n)&&isFinite(r.total)).sort((a,b)=>a.n-b.n);mostra();volta()},caiu);
+  colX.onSnapshot(s=>{if(s.docs.length||!s.metadata.fromCache)temX=true;
+    X=s.docs.map(x=>x.data()).filter(x=>/^\d{4}-\d\d$/.test(x.mes)&&/^\d{4}-\d\d-\d\d$/.test(x.ate)).map(x=>({mes:x.mes,fonte:x.fonte,ate:num(x.ate),sai:+x.sai||0,dias:(x.dias||[]).map(d=>({d:+d.d,e:+d.e||0,s:+d.s||0,p:+d.p||0}))})).sort((a,b)=>a.mes<b.mes?-1:1);mostra();volta()},caiu);
+  colB.onSnapshot(s=>{daConta=s.docs.map(x=>x.data()).filter(p=>/^\d{4}-\d\d-\d\d$/.test(p.d)&&Array.isArray(p.itens));if(an)mostra()},()=>{});
+  cfgRef.onSnapshot(s=>{if(s.exists||!s.metadata.fromCache)temC=true;if(s.exists&&!pend)cfg={...s.data()};mostra();volta()},caiu);
+};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>dlg.open?{id:editando?.id??null,v:campos()}:dMes.open?{g:{m:mesG,v:Object.fromEntries(['gV','gSem','gBol','gDes','gNom','gRep'].map(k=>[k,$(k).value]))}}:{});
+hot?.ready?hot.ready(inicio):inicio(hot?.data??{});
+}
