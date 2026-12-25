@@ -604,7 +604,15 @@ const salvaBackup=async()=>{const f=new File([JSON.stringify(claude.backup())],`
   try{if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'Backup do patrimônio'});else{const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2e4)}
     guarda('pat-salvo',Date.now());mostra();avisa('Backup salvo. Guarde o arquivo em um lugar seu, como o Google Drive.')}catch(e){if(e?.name!=='AbortError')avisa('Não deu para salvar o backup.')}};
 const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
-const restauraBackup=async a=>{try{const antes=claude.restaura(JSON.parse(await a.text()));if(Object.keys(antes.dados.registros).length)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)}catch{avisa('Esse arquivo não é um backup deste app.')}};
+// o backup também pode vir como texto copiado. PAT1 é o mesmo conteúdo comprimido
+const leTexto=async t=>{t=String(t||'').trim();if(t.startsWith('{'))return JSON.parse(t);const m=/PAT1\.([\w-]+)/.exec(t.replace(/\s+/g,''));if(!m)throw Error('formato');
+  const b=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())};
+const restauraTexto=async t=>{const antes=claude.restaura(await leTexto(t));if(Object.keys(antes.dados.registros).length)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)};
+const restauraBackup=async a=>{try{await restauraTexto(await a.text())}catch{avisa('Esse arquivo não é um backup deste app.')}};
+const dCola=el('dialog'),fCola=el('form'),tCola=el('textarea'),eCola=el('p','erro','Esse texto não é um backup deste app. Copie de novo, do começo ao fim.');dCola.id='dCola';fCola.noValidate=true;tCola.id='tCola';tCola.rows=5;tCola.autocomplete='off';tCola.spellcheck=false;tCola.style.cssText='width:100%;border:1.5px solid var(--cinza);border-radius:14px;padding:12px 14px;background:var(--bg);font:500 15px/1.4 inherit;resize:none';eCola.hidden=true;eCola.setAttribute('role','alert');
+{const h=el('h2','','Colar backup'),l=el('label','','Texto do backup'),b=el('div','bts'),ok=el('button','bt','Carregar'),no=el('button','bt fio','Cancelar');h.tabIndex=-1;h.id='colT';dCola.setAttribute('aria-labelledby','colT');l.append(tCola);no.type='button';no.onclick=()=>dCola.close();b.append(ok,no);fCola.append(h,el('p','','Toque no campo, segure e escolha Colar.'),l,eCola,b);dCola.append(fCola);document.body.append(dCola)}
+fCola.onsubmit=async e=>{e.preventDefault();try{await restauraTexto(tCola.value)}catch{eCola.hidden=false}};
+const colaBackup=async()=>{try{const t=await navigator.clipboard.readText();if(/^\s*\{|PAT1\./.test(t)){await restauraTexto(t);return}}catch{}tCola.value='';eCola.hidden=true;dCola.showModal();tCola.focus()};
 fBack.addEventListener('change',e=>{const a=e.target.files[0];e.target.value='';if(a)restauraBackup(a)});
 
 // instalar na tela inicial
@@ -619,7 +627,7 @@ bInst.onclick=instala;nInst.onclick=()=>{guarda('pat-inst',1);mostra()};setTimeo
 ganchos.push(()=>{cInst.hidden=!R.length||instalado()||!!pega('pat-inst',0)||!(convite||esperou);bInst.hidden=!convite;pInst.textContent=convite?'Ele abre com um toque e funciona sem internet.':'No menu de três pontos do Chrome, toque em Adicionar à tela inicial e depois em Instalar. Ele passa a abrir com um toque, até sem internet.'});
 
 // primeira abertura
-const zero=el('div','bts');zero.style.marginTop='14px';{const l=el('label','bt','Restaurar backup');l.htmlFor='fBack';l.style.cssText='background:var(--lima);color:#00392f';l.prepend(ic('abrir'));zero.append(l)}$('tSub').after(zero);
+const zero=el('div','bts');zero.style.marginTop='14px';{const l=el('label','bt','Restaurar backup');l.htmlFor='fBack';l.style.cssText='background:var(--lima);color:#00392f';l.prepend(ic('abrir'));const c=el('button','bt','Colar');c.type='button';c.style.cssText='background:var(--topo2);color:#fff';c.onclick=colaBackup;zero.append(l,c)}$('tSub').after(zero);
 ganchos.push(()=>{zero.hidden=R.length>0});
 
 const botaoLinha=(t,s,f,n)=>{const a=linhaLink('info',t,s,'#resumo',n);a.onclick=e=>{e.preventDefault();f()};return a};
@@ -627,6 +635,7 @@ maisAvisos.push(()=>{const s=pega('pat-salvo',0),m=pega('pat-mudou',0);return m>
 maisAjustes.push(()=>convite&&!instalado()&&['Instalar na tela inicial','Abre com um toque e funciona sem internet',instala]);
 maisAjustes.push(()=>{const s=pega('pat-salvo',0);return['Salvar backup',s?`Último em ${dmy(Math.floor((s-new Date().getTimezoneOffset()*6e4)/864e5))}`:'Um arquivo com tudo o que está no app',salvaBackup]});
 maisAjustes.push(()=>['Restaurar backup','Troca o que está no app pelo que está no arquivo',()=>fBack.click()]);
+maisAjustes.push(()=>['Colar backup','O mesmo, com o texto copiado',colaBackup]);
 
 // CDI e IPCA direto do Banco Central. O app só pergunta a taxa e não envia nenhum dado
 const taxasBC=async()=>{if(!temC||navigator.onLine===false||Date.now()-pega('pat-taxas',0)<432e5)return;
