@@ -1,5 +1,6 @@
 // Guarda tudo neste aparelho, no formato que o app usa. Com senha, guarda cifrado. Nada sai daqui.
 {
+  try{const n=localStorage.getItem('pat-nota');if(/^(2|5|10|20|50|200)$/.test(n))document.documentElement.dataset.nota=n;document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--tinta').trim()}catch{}
   const ls=localStorage, COFRE='pat-cofre', SEG=['pat-dados','pat-b3','pat-b3-neg','pat-custos'], ESPERA=5*6e4;
   const vazio=()=>({registros:{},extrato:{},b3:{},ajustes:null}), copia=v=>v==null?v:JSON.parse(JSON.stringify(v));
   const lj=(k,d)=>{try{return JSON.parse(ls.getItem(k))??d}catch{return d}}, marca=k=>ls.setItem(k,JSON.stringify(Date.now()));
@@ -67,14 +68,18 @@
   const parte=()=>{const s=document.createElement('script');s.src='app.js';document.body.append(s)};
   if(!cofre){for(const k of SEG){const v=lj(k,null);if(v!=null)M[k]=v}parte()}
   else{
-    const t=document.createElement('div');t.id='trava';t.innerHTML=`<style>
-#trava{position:fixed;inset:0;z-index:50;background:var(--topo);color:#fff;overflow:auto;display:grid;place-items:center;padding:24px 20px}body:has(>#trava){overflow:hidden}body>*:not(#trava,script){visibility:hidden}
-#trava form{width:min(100%,360px);display:grid;gap:16px}#trava img{margin:0 0 -10px -12px}#trava p{color:var(--suave)}#trava h1{font-size:30px}#trava label{color:var(--suave)}#trava .cx{margin-top:6px;color:var(--ink)}#trava .erro{color:var(--alerta)!important}#trava .lk{color:var(--suave)}#trava .bt{background:var(--lima);color:#00392f}#trava .bt.b2{background:var(--topo2);color:#fff}#trava .bt[disabled]{opacity:.6}#tvP{display:grid;gap:12px}</style>
-<form novalidate><img src="icone-192.png" width="76" height="76" alt=""><h1>Patrimônio</h1><input type="text" name="username" autocomplete="username" value="Patrimônio" hidden>
+    const t=document.createElement('div');t.id='trava';t.className='tinta';t.innerHTML=`<style>
+#trava{position:fixed;inset:0;z-index:50;overflow:auto;display:grid;place-items:center;padding:24px 20px}body:has(>#trava){overflow:hidden}body>*:not(#trava,script){visibility:hidden}
+#trava form{width:min(100%,360px);display:grid;gap:16px}#trava canvas{position:fixed;inset:auto 0 0;width:100%;height:46svh;pointer-events:none}#trava form{position:relative;margin-bottom:24svh}#trava p{color:var(--sobre2)}#trava h1{font-size:30px}#trava label{color:var(--sobre2)}#trava .cx{margin-top:6px;color:var(--ink)}#trava .erro{color:var(--perde)!important}#trava .lk{color:var(--sobre2)}#trava .bt[disabled]{opacity:.6}#tvP{display:grid;gap:12px}</style>
+<canvas aria-hidden="true"></canvas><form novalidate><h1>Patrimônio</h1><input type="text" name="username" autocomplete="username" value="Patrimônio" hidden>
 <label for="tvS">Senha<span class="cx"><input id="tvS" type="password" name="password" autocomplete="current-password" enterkeyhint="go"></span></label><p class="erro" id="tvE" role="alert" hidden></p>
 <div class="bts"><button class="bt" type="submit" id="tvO">Entrar</button><button class="bt b2" type="button" id="tvD" hidden>Usar digital</button></div>
 <button class="lk" type="button" id="tvX" aria-expanded="false" aria-controls="tvP">Esqueci a senha</button><div id="tvP" hidden><p>Sem a senha não há como abrir os dados deste aparelho. Dá para apagar tudo e restaurar um backup.</p><button class="bt b2" type="button" id="tvA">Apagar tudo</button></div></form>`;
-    document.body.append(t);const g=i=>document.getElementById(i),diz=m=>{g('tvE').textContent=m;g('tvE').hidden=!m};
+    document.body.append(t);
+    // as mesmas linhas finas do app, ainda sem nenhum número
+    const ondas=()=>{const c=t.querySelector('canvas'),W=c.clientWidth,H=c.clientHeight,d=Math.min(3,devicePixelRatio||1),x=c.getContext('2d');c.width=W*d;c.height=H*d;x.scale(d,d);const G=x.createLinearGradient(0,0,W,0),e=getComputedStyle(document.documentElement);['--i1','--i2','--i3'].forEach((k,i)=>G.addColorStop(i/2,e.getPropertyValue(k).trim()));x.strokeStyle=G;x.lineWidth=.85;
+      for(let k=0;k<40;k++){const u=k/40;x.globalAlpha=Math.sin(Math.PI*Math.min(1,u*1.05+.02))*.62;x.beginPath();for(let q=0;q<=W;q+=2.5)x.lineTo(q,14+u*H*.98+Math.sin(q/30-k*.3)*(3+9*u));x.stroke()}};ondas();addEventListener('resize',()=>t.isConnected&&ondas());
+    const g=i=>document.getElementById(i),diz=m=>{g('tvE').textContent=m;g('tvE').hidden=!m};
     const pronto=x=>{entra(x);t.remove();parte()};let indo=false;
     const tenta=async(f,erro)=>{if(indo)return;indo=true;g('tvO').disabled=g('tvD').disabled=true;diz('');try{pronto(await f())}catch(e){const m=erro(e);diz(m);g('tvS').focus();if(m)g('tvS').select()}finally{indo=false;if(t.isConnected)g('tvO').disabled=g('tvD').disabled=false}};
     t.querySelector('form').onsubmit=e=>{e.preventDefault();const s=g('tvS').value;if(!s)return diz('Digite a senha.');tenta(()=>porSenha(cofre,s),()=>'Senha errada.')};

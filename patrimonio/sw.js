@@ -1,5 +1,5 @@
 // Deixa o app abrir sem internet e recebe arquivos compartilhados. Não envia nada para fora.
-const V='pat-505f8ef2dac8', ARQ=['./','app.js','dados.js','inter.woff2','inter-tight.woff2','manifest.webmanifest','icone-192.png','icone-512.png'];
+const V='pat-07137664f5d1', ARQ=['./','app.js','dados.js','archivo.woff2','manifest.webmanifest','icone-192.png','icone-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(ARQ.map(a=>new Request(a,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('pat-')&&x!==V&&x!=='pat-recebidos').map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
