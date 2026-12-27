@@ -994,7 +994,8 @@ const restauraBackup=async a=>{try{await restauraTexto(await a.text())}catch{avi
 const dCola=el('dialog'),fCola=el('form'),tCola=el('textarea'),eCola=el('p','erro','Esse texto não é um backup deste app. Copie de novo, do começo ao fim.');dCola.id='dCola';fCola.noValidate=true;tCola.id='tCola';tCola.rows=5;tCola.autocomplete='off';tCola.spellcheck=false;tCola.style.cssText='width:100%;border:1.5px solid var(--cinza);border-radius:16px;padding:12px 15px;background:var(--bg);font-size:15px;line-height:1.4;resize:none';eCola.hidden=true;eCola.setAttribute('role','alert');
 {const h=el('h2','','Colar backup'),l=el('label','','Texto do backup'),b=el('div','bts'),ok=el('button','bt','Carregar'),no=el('button','bt fio','Cancelar');h.tabIndex=-1;h.id='colT';dCola.setAttribute('aria-labelledby','colT');l.append(tCola);no.type='button';no.onclick=()=>dCola.close();b.append(ok,no);fCola.append(h,el('p','','Toque no campo, segure e escolha Colar.'),l,eCola,b);dCola.append(fCola);document.body.append(dCola)}
 fCola.onsubmit=async e=>{e.preventDefault();try{await restauraTexto(tCola.value)}catch{eCola.hidden=false}};
-const colaBackup=async()=>{try{const t=await navigator.clipboard.readText();if(/^\s*\{|PAT1\./.test(t)){await restauraTexto(t);return}}catch{}tCola.value='';eCola.hidden=true;dCola.showModal();tCola.focus()};
+// o campo abre na hora. Se o navegador deixar ler o que foi copiado, o backup entra sem precisar colar
+const colaBackup=async()=>{tCola.value='';eCola.hidden=true;dCola.showModal();tCola.focus();let t='';try{t=await navigator.clipboard.readText()}catch{return}if(!dCola.open||tCola.value||!/^\s*\{|PAT1\./.test(t))return;tCola.value=t;try{await restauraTexto(t)}catch{eCola.hidden=false}};
 fBack.addEventListener('change',e=>{const a=e.target.files[0];e.target.value='';if(a)restauraBackup(a)});
 
 // instalar na tela inicial
@@ -1036,6 +1037,7 @@ dMen.id='dMen';dMen.setAttribute('aria-labelledby','menT');document.body.append(
 const ajusteS=async()=>{if(!SN.ligada())return abreSenha('cria');const L=[['Trocar senha','Pede a senha atual',()=>abreSenha('troca')]];
   if(SN.digital())L.push(['Não usar mais a digital','Fica só a senha',async()=>{await SN.tiraDigital();avisa('Digital desligada')}]);else if(await SN.podeDigital())L.push(['Usar a digital','Abre o app com um toque no sensor',ligaD]);
   L.push(['Desligar senha','Pede a senha atual',()=>abreSenha('tira')]);menuS(L,'Senha do app','O app pede a senha ao abrir e depois de 5 minutos fora da tela.')};
+maisAjustes.push(()=>{const t=pega('pat-foco',0);return['Projeções do mercado',`Focus de ${dmy(num(foco().d))}${t?`, conferido em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''}`,()=>{location.hash='juros'}]});
 maisAjustes.push(()=>['Senha do app',SN.ligada()?'Ligada'+(SN.digital()?', com digital':''):'Desligada',ajusteS]);
 addEventListener('pat-falhou',()=>avisa('Este aparelho não deixou guardar. Faça um backup.'));
 notas.cdi=()=>{const t=pega('pat-taxas',0);return t?`, conferido em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''};
