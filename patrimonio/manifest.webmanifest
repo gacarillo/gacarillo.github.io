@@ -19,6 +19,6 @@
     "action": "./receber",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": {"files": [{"name": "arquivos", "accept": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx", "text/csv", "text/comma-separated-values", "application/csv", ".csv", "application/json", ".json"]}]}
+    "params": {"files": [{"name": "arquivos", "accept": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx", "text/csv", "text/comma-separated-values", "application/csv", ".csv", "application/json", ".json", "text/plain", ".txt"]}]}
   }
 }
