@@ -109,7 +109,7 @@ const clareia=(c,p,f)=>{const x=c.getContext('2d'),W=c.width,H=c.height;if(!c.te
   if(f>.02){const m=W*(.5+p*.8),l=Math.max(W*.26,H*.5),g=x.createLinearGradient(m-l,H*.25,m+l,H*.75);[[0,'#ffffff00'],[.3,'#ffffff40'],[.46,'#fffffff0'],[.54,'#fffffff0'],[.7,'#ffffff40'],[1,'#ffffff00']].forEach(([a,k])=>g.addColorStop(a,k));x.globalCompositeOperation='source-atop';x.globalAlpha=f*.92;x.fillStyle=g;x.fillRect(0,0,W,H)}x.restore();c.aceso=f};
 const passoLuz=t=>{luz.id=0;if(!vivo())return;luz.x+=(luz.tx-luz.x)*.16;luz.y+=(luz.ty-luz.y)*.16;const anda=Math.abs(luz.tx-luz.x)+Math.abs(luz.ty-luz.y)>.004;if(!anda){luz.x=luz.tx;luz.y=luz.ty}const f=Math.min(1,Math.max(0,Math.abs(luz.x)-.03)*2);
   for(const c of BASES){if(!c.isConnected||!c.clientWidth)continue;const q=c.getBoundingClientRect();if(q.bottom<0||q.top>innerHeight)continue;const v=luz.varre.get(c);if(v!=null){const k=(t-v)/1150;if(k>=1){luz.varre.delete(c);clareia(c,luz.x,f)}else if(k>0)clareia(c,-1.25+2.5*k,Math.sin(Math.PI*k));continue}if(f>.02||c.aceso>.02)clareia(c,luz.x,f)}
-  for(const e of document.querySelectorAll('.ver.on .gira,dialog[open] .gira')){e.style.setProperty('--lx',luz.x.toFixed(3));e.style.setProperty('--ly',luz.y.toFixed(3))}
+  for(const e of document.querySelectorAll('.ver.on .gira,dialog[open] .gira')){e.style.setProperty('--lx',luz.x.toFixed(3));e.style.setProperty('--ly',luz.y.toFixed(3));e.style.setProperty('--lf',f.toFixed(3))}
   if(anda||luz.varre.size)acende()};
 const acende=()=>{if(!luz.id&&!document.hidden)luz.id=requestAnimationFrame(passoLuz)};
 const mira1=v=>Math.max(-1,Math.min(1,v));
@@ -501,16 +501,14 @@ const apelido=x=>x.x.startsWith('Bolsa')?[x.k]:x.b?[`${x.b} ${x.t.slice(0,4)}`,x
 // a trama de cada tipo imita o jeito dele. Prefixado é reta, CDI é onda calma, IPCA sobe e bolsa balança
 const TRAMA={'CDI e Selic':'onda',IPCA:'sobe',Prefixado:'reta','Bolsa Brasil':'mar','Bolsa exterior':'mar',Cripto:'raio'};
 const CURTO={'Bolsa exterior':'Exterior','Bolsa Brasil':'Brasil','Fora da B3':'Fora','Sem vencimento':'Sem prazo','BTG Pactual':'BTG','Rico, XP ou Clear':'Grupo XP'};
-const mapa=()=>{const c=$('bB'),W=c.clientWidth,H=c.clientHeight;if(!K||!MAPA||!W)return;const vi=new Set,f=[],Q=[];
+const mapa=()=>{const c=$('bB'),W=c.clientWidth,H=c.clientHeight;if(!K||!MAPA||!W)return;const vi=new Set,f=[];c.style.setProperty('--W',W+'px');c.style.setProperty('--H',H+'px');
   for(const g of reparteArea(MAPA.filter(g=>g.v>0).sort((a,b)=>b.v-a.v),0,0,W,H)){const x=g.x+3,y=g.y+3,w=g.w-6,h=g.h-6,rot=w>44&&h>44?18:0;if(w<=0||h<=0)continue;
     const poePeca=(k,tag,x,y,w,h)=>{let e=PECAS.get(k);const novo=!e;if(novo){e=el(tag);if(tag==='button')e.type='button';PECAS.set(k,e)}e.style.cssText+=`;left:${x}px;top:${y}px;width:${Math.max(0,w)}px;height:${Math.max(0,h)}px`;vi.add(k);f.push(e);return e};
     if(rot){const t=P0(g.o.v/K.base),n=g.o.n,q=CURTO[n]||n;poePeca('g'+n,'span',x,y,w,16).textContent=[n+' '+t,q+' '+t,q,t].find(k=>mede(k,12.5,600)<=w)||''}
-    for(const p of reparteArea(g.o.L.slice().sort((a,b)=>b.v-a.v),x,y+rot,w,h-rot)){const o=p.o,pw=p.w-2,ph=p.h-2,b=poePeca('p'+o.k,'button',p.x+1,p.y+1,pw,ph);if(pw>0&&ph>0)Q.push([p.x+1,p.y+1,pw,ph]);b.style.setProperty('--cor',o.cor);b.dataset.t=o.t;b.onclick=()=>viraTitulo(b,o.abre);b.setAttribute('aria-label',`${o.nome[0]}, ${rs(o.v)}, ${P0(o.v/K.base)}`);
+    for(const p of reparteArea(g.o.L.slice().sort((a,b)=>b.v-a.v),x,y+rot,w,h-rot)){const o=p.o,pw=p.w-2,ph=p.h-2,b=poePeca('p'+o.k,'button',p.x+1,p.y+1,pw,ph);b.style.setProperty('--x',p.x+1+'px');b.style.setProperty('--y',p.y+1+'px');b.style.setProperty('--cor',o.cor);b.dataset.t=o.t;b.onclick=()=>viraTitulo(b,o.abre);b.setAttribute('aria-label',`${o.nome[0]}, ${rs(o.v)}, ${P0(o.v/K.base)}`);
       let q=null;for(const[c,px,fator,folga]of pw>100&&ph>58?[['gde',16,1,18]]:[['',13,1,12],['',12,1,12],['fino',12.5,.83,7],['fino',11.5,.83,6.5]]){const n=ph>=px*1.2+6&&o.nome.find(n=>mede(n,px)*fator<=pw-folga);if(n){q=[c,px,n];break}}
       b.className=q?.[0]||'';b.style.fontSize=(q?.[1]||12)+'px';b.replaceChildren(...q?[el('b','',q[2]),...ph>=q[1]*2.5+8?[el('small','',P0(o.v/K.base))]:[]]:[])}}
-  for(const[k,e]of PECAS)if(!vi.has(k)){e.remove();PECAS.delete(k)}for(const e of f)if(e.parentNode!==c)c.append(e);
-  // o brilho só passa por cima das peças, e não pelos vãos
-  const n=v=>+v.toFixed(1);c.querySelector('.clarao').style.clipPath=`path("${Q.map(([x,y,w,h])=>{const a=n(Math.min(7,w*.22)),b=n(Math.min(7,h*.22)),u=n(w-2*a),v=n(h-2*b);return`M${n(x+a)} ${n(y)}h${u}a${a} ${b} 0 0 1 ${a} ${b}v${v}a${a} ${b} 0 0 1 ${-a} ${b}h${-u}a${a} ${b} 0 0 1 ${-a} ${-b}v${-v}a${a} ${b} 0 0 1 ${a} ${-b}z`}).join('')}")`};
+  for(const[k,e]of PECAS)if(!vi.has(k)){e.remove();PECAS.delete(k)}for(const e of f)if(e.parentNode!==c)c.append(e);};
 new ResizeObserver(mapa).observe($('bB'));document.fonts?.ready.then(()=>mapa());
 const montaMapa=G=>{const n=new Map(K.I.map((x,i)=>[x,i])),pc=(x,i)=>{const o=x.orig||x;return{k:n.get(o)+(x.orig&&i?'.'+i:''),nome:apelido(x),v:x.v,cor:cor(x.x),t:TRAMA[x.x]||'ponto',abre:()=>abreAt(o)}},vt=new Map;
   MAPA=G.map(([nm,L])=>({n:nm,v:soma(L.map(x=>x.v)),L:L.map(x=>{const o=x.orig||x,i=vt.get(o)||0;vt.set(o,i+1);return pc(x,i)})}));
