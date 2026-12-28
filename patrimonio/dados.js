@@ -30,7 +30,7 @@
   const grava=async(c,muda)=>{const antes=copia(D()),d=D();muda(d);try{await poe('pat-dados',d)}catch(e){M['pat-dados']=antes;throw e}conta(c)};
   const escuta=(c,f)=>{(ouvem[c]??=[]).push(f);queueMicrotask(()=>f(foto(c)))};
   const db={
-    collection:p=>{const c=nome(p);return{doc:(id=crypto.randomUUID())=>({id,set:async v=>grava(c,d=>{d[c][id]=copia(v)}),delete:async()=>grava(c,d=>{delete d[c][id]})}),onSnapshot:f=>escuta(c,f)}},
+    collection:p=>{const c=nome(p);return{doc:(id=crypto.randomUUID())=>({id,set:async v=>grava(c,d=>{d[c][id]=copia(v)}),delete:async()=>grava(c,d=>{delete d[c][id]})}),varios:async L=>grava(c,d=>{for(const[id,v]of L)if(v==null)delete d[c][id];else d[c][id]=copia(v)}),onSnapshot:f=>escuta(c,f)}},
     doc:()=>({set:async v=>grava('ajustes',d=>{d.ajustes=copia(v)}),onSnapshot:f=>escuta('ajustes',f)})
   };
 
@@ -78,7 +78,7 @@
     document.body.append(t);
     // as mesmas linhas finas do app, ainda sem nenhum número
     const ondas=()=>{const c=t.querySelector('canvas'),W=c.clientWidth,H=c.clientHeight,d=Math.min(3,devicePixelRatio||1),x=c.getContext('2d');c.width=W*d;c.height=H*d;x.scale(d,d);const G=x.createLinearGradient(0,0,W,0),e=getComputedStyle(document.documentElement);['--i1','--i2','--i3'].forEach((k,i)=>G.addColorStop(i/2,e.getPropertyValue(k).trim()));x.strokeStyle=G;x.lineWidth=.85;
-      for(let k=0;k<40;k++){const u=k/40;x.globalAlpha=Math.sin(Math.PI*Math.min(1,u*1.05+.02))*.62;x.beginPath();for(let q=0;q<=W;q+=2.5)x.lineTo(q,14+u*H*.98+Math.sin(q/30-k*.3)*(3+9*u));x.stroke()}};ondas();addEventListener('resize',()=>t.isConnected&&ondas());
+      for(let k=0;k<40;k++){const u=k/40;x.globalAlpha=Math.sin(Math.PI*Math.min(1,u*1.06+.02))*.62;x.beginPath();for(let q=0;q<=W;q+=2.5)x.lineTo(q,14+u*H*.98+Math.sin(q/30-k*.3)*(3+9*u));x.stroke()}};ondas();addEventListener('resize',()=>t.isConnected&&ondas());
     const g=i=>document.getElementById(i),diz=m=>{g('tvE').textContent=m;g('tvE').hidden=!m};
     const pronto=x=>{entra(x);t.remove();parte()};let indo=false;
     const tenta=async(f,erro)=>{if(indo)return;indo=true;g('tvO').disabled=g('tvD').disabled=true;diz('');try{pronto(await f())}catch(e){const m=erro(e);diz(m);g('tvS').focus();if(m)g('tvS').select()}finally{indo=false;if(t.isConnected)g('tvO').disabled=g('tvD').disabled=false}};
