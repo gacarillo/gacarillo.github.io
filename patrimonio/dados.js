@@ -1,7 +1,7 @@
 // Guarda tudo neste aparelho, no formato que o app usa. Com senha, guarda cifrado. Nada sai daqui.
 {
   try{const n=localStorage.getItem('pat-nota');if(/^(2|5|10|20|50|200)$/.test(n))document.documentElement.dataset.nota=n;document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--tinta').trim()}catch{}
-  const ls=localStorage, COFRE='pat-cofre', SEG=['pat-dados','pat-b3','pat-b3-neg','pat-custos'], ESPERA=5*6e4, VERSAO=2;
+  const ls=localStorage, COFRE='pat-cofre', SEG=['pat-dados','pat-b3','pat-b3-neg','pat-custos','pat-arqs'], ESPERA=5*6e4, VERSAO=2;
   const vazio=()=>({registros:{},extrato:{},b3:{},ajustes:null}), copia=v=>v==null?v:JSON.parse(JSON.stringify(v));
   const lj=(k,d)=>{try{return JSON.parse(ls.getItem(k))??d}catch{return d}}, marca=k=>{try{ls.setItem(k,JSON.stringify(Date.now()))}catch{}};
   // cada gaveta tem um formato. FORMA devolve o valor em ordem ou undefined quando ele não serve
@@ -10,7 +10,8 @@
     'pat-dados':v=>{if(!obj(v)||!obj(v.registros))return;const r={...vazio(),...v};for(const c of['registros','extrato','b3']){r[c]??={};if(!obj(r[c]))return;for(const id in r[c])if(!obj(r[c][id]))delete r[c][id]}if(!obj(r.ajustes))r.ajustes=null;return r},
     'pat-b3':v=>Array.isArray(v)?v.filter(p=>obj(p)&&p.d&&Array.isArray(p.itens)):undefined,
     'pat-b3-neg':v=>Array.isArray(v)?v.filter(Array.isArray):undefined,
-    'pat-custos':v=>obj(v)?v:undefined};
+    'pat-custos':v=>obj(v)?v:undefined,
+    'pat-arqs':v=>Array.isArray(v)?v.filter(x=>obj(x)&&x.id&&x.h):undefined};
   const RUIM=[]; // gavetas que existem mas não abriram. Nunca viram vazio em silêncio
   const lc=t=>{try{const c=JSON.parse(t);return obj(c)&&c.senha?.ct&&c.ct?c:null}catch{return null}};
   let M={}, cofre=lc(ls.getItem(COFRE)), dek=null; // M é o que está aberto na memória, dek é a chave dos dados
@@ -69,7 +70,8 @@
     bytes:async id=>{const r=await na(['brutos'],'readonly',x=>x.get(id));if(!r)throw Error('sumiu');return deslacra(r)},
     // troca a ficha inteira, sem mexer no arquivo
     poe:async f=>{const F=await lacra(JSON.stringify(f));await na(['fichas'],'readwrite',x=>{x.put(F,f.id)});confereChave(F)},
-    muda:async(id,p)=>{const f=await ARQ.pega(id);if(f)await ARQ.poe({...f,...p,id})},
+    // em é o instante da ficha que quem chama conhece. Se a pessoa abriu o arquivo de novo nesse meio tempo, vale o que ela fez
+    muda:async(id,p,em)=>{const f=await ARQ.pega(id);if(f&&(em==null||f.em===em))await ARQ.poe({...f,...p,id})},
     tira:async id=>na(['fichas','brutos'],'readwrite',(x,y)=>{x.delete(id);y.delete(id)}),
     resumo:async t=>(await resumo(TE.encode(t))).slice(0,16)};
   // se a senha mudou enquanto algo era gravado, o registro ficou com a chave velha. A faxina fecha de novo
@@ -113,8 +115,10 @@
     return{...O.length?{originais:O}:{},...faltou?{faltou}:{}}};
   const backup=async({tudo=false}={})=>{await fila.catch(()=>{});const em=new Date().toISOString(),mais=tudo?await levaArquivos():{};if(dek){const{bio,...c}=cofre;return{app:'patrimonio',versao:2,em,cofre:c,...mais}}
     return{app:'patrimonio',versao:1,em,dados:copia(D()),...Object.fromEntries(SEG.slice(1).map(k=>[k,copia(M[k])??null])),...mais}};
-  // os originais do backup entram sem tirar os que já estão aqui, e ficam cifrados se o app tem senha
-  const poeArquivos=async L=>{if(!Array.isArray(L))return;for(const o of L)try{if(!/^[\da-f]{32}$/.test(o.id)||await na(['fichas'],'readonly',x=>x.getKey(o.id)))continue;let f=doTexto(o.f),b=doTexto(o.b);if(dek&&!f.k)f=await lacra(f.d);if(dek&&!b.k)b=await lacra(b.d);await na(['fichas','brutos'],'readwrite',(x,y)=>{x.put(f,o.id);y.put(b,o.id)})}catch{}
+  // os originais do backup se juntam aos que já estão aqui, e ficam cifrados se o app tem senha. Do arquivo que os dois têm vale a ficha do backup, que combina com os dados que entraram, com as leituras que só esta tinha
+  const poeArquivos=async L=>{if(!Array.isArray(L))return;for(const o of L)try{if(!/^[\da-f]{32}$/.test(o.id))continue;let f=doTexto(o.f),b=doTexto(o.b);const a=await ARQ.pega(o.id).catch(()=>null);
+      if(a){const n=await abreJ(f),{[n.h]:_,...ant}={...a.ant,[a.h]:a.sai,...n.ant};await ARQ.poe({...n,id:o.id,ant});continue}
+      if(dek&&!f.k)f=await lacra(f.d);if(dek&&!b.k)b=await lacra(b.d);await na(['fichas','brutos'],'readwrite',(x,y)=>{x.put(f,o.id);y.put(b,o.id)})}catch{}
     ls.removeItem('pat-lido')};
   // troca tudo pelo que está no arquivo. Confere antes de mexer e devolve o que havia, para poder desfazer
   const restaura=async(o,s)=>{

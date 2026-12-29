@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "description": "Testes do app Patrimônio. O app em si não usa nenhum pacote.",
+  "scripts": {
+    "test": "node --test",
+    "versao": "node versao.js",
+    "compara": "node compara.js",
+    "acaso": "node acaso.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -1529,9 +1529,9 @@ const semId=({id,...d})=>d, comMud=(N,b=XD)=>{const M=new Map(N);return[...b.fil
 // mostra como tudo ficaria, sem guardar nada
 const ensaia=N=>{const v=XD;XD=comMud(N);ultX.k='';reune();const r={MV,CT,X};XD=v;ultX.k='';reune();return r};
 const gravaVarios=async(L,c=colX)=>{if(c.varios)return c.varios(L);for(const[id,d]of L)d?await c.doc(id).set(JSON.parse(JSON.stringify(d))):await c.doc(id).delete()};
-// junto guarda ou tira os arquivos originais, e devolve como desfazer
 // conta no aviso o que houve com o arquivo original, quando a pessoa precisa saber
 const comArq=(t,v)=>{const x=v?.falta?'Não deu para guardar o arquivo original':v?.n>1?'Os arquivos originais continuam em Ajustes':v?.n?'O arquivo original continua em Ajustes':'';return x?`${t.replace(/\.$/,'')}. ${x}`:t};
+// junto guarda ou tira os arquivos originais, e devolve como desfazer
 const guardaMud=async(N,txt,junto)=>{const antes=N.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]});try{await gravaVarios(N)}catch(x){falhou(x);return false}const volta=await junto?.();avisa(comArq(txt,volta),async()=>{try{await gravaVarios(antes);await volta?.()}catch(x){falhou(x)}});return true};
 
 // ---------- abrir arquivos. O app olha o conteúdo e descobre sozinho se é extrato, planilha da B3 ou backup
@@ -1603,7 +1603,7 @@ const mescla=(novo={},meu={},velho={})=>{const r={...meu};for(const k in velho)i
 // pacote com vários meses, as categorias e o nome de cada compra. Soma ao que existe, sem trocar o resto
 const juntaPacote=async(o,f)=>{const N=Object.entries(o.extrato||{}).filter(([,d])=>/^\d{4}-\d\d$/.test(d?.mes)&&Array.isArray(d.mov)),M=new Map;if(!N.length)return avisa('Esse arquivo não tem extratos.');for(const[id,d]of N)M.set(id,{...misturaMes(XD.find(x=>x.id===id),d),em:Date.now()});
   {const D=[...M.values()];for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))M.set(d.id,null)}
-  const k=[...new Set(N.map(([,d])=>d.mes))].sort();if(o.cat||o.nota)salvaCfg({cat:mescla(o.cat,cfg.cat,o.antes?.cat),nota:mescla(o.nota,cfg.nota,o.antes?.nota)});mesAb=k.at(-1);if(await guardaMud([...M],`${new Set(N.filter(([,d])=>d.mov.length).map(([,d])=>d.mes)).size} meses de gastos prontos`,()=>f&&arq?.guarda([[f,{tipo:'pacote',sai:N}]])))location.hash='meses'};
+  const k=[...new Set(N.map(([,d])=>d.mes))].sort();if(o.cat||o.nota)salvaCfg({cat:mescla(o.cat,cfg.cat,o.antes?.cat),nota:mescla(o.nota,cfg.nota,o.antes?.nota)});mesAb=k.at(-1);if(await guardaMud([...M],`${new Set(N.filter(([,d])=>d.mov.length).map(([,d])=>d.mes)).size} meses de gastos prontos`,()=>f&&arq?.pacote(f,N)))location.hash='meses'};
 
 // ---------- para onde o dinheiro foi, mês a mês
 const mesesDet=()=>Object.keys(GX).sort(), somaCat=(m,k)=>k?GX[m]?.[k]||0:soma(Object.values(GX[m]||{}));
@@ -1809,95 +1809,120 @@ maisAjustes.push(()=>['Backup','copia','Copiar backup','Como texto, para outro a
 maisAjustes.push(()=>['Backup','volta','Restaurar backup','Troca tudo pelo que está no arquivo',()=>fBack.click()]);
 maisAjustes.push(()=>['Backup','cola','Colar backup','O mesmo, com o texto copiado',colaBackup]);
 
-// ---------- arquivos originais. O que a pessoa abre fica inteiro neste aparelho, com o que o app leu dele e o que ela respondeu
-let nArq=0,nCop=0;const TETO=2e7, contaG=async()=>{nArq=await AQ?.quantos().catch(()=>0)||0;nCop=await claude.copias?.quantas().catch(()=>0)||0};
-const docsDe=(o,c)=>emMeses(o,c).map(d=>[c+'.'+d.mes,d]), marcaDe=o=>AQ.resumo(JSON.stringify(o)), deExtrato=f=>f.tipo==='extrato'||f.tipo==='pacote';
+// ---------- arquivos originais. O que a pessoa abre fica inteiro neste aparelho. A ficha de cada arquivo traz a leitura de hoje em sai, a marca dela em h, as anteriores em ant e o que a pessoa respondeu em resp
+// REC é a receita dos dados, com os arquivos na ordem em que entraram. Fica junto dos dados, então acompanha cópias e backups. h diz qual leitura entrou, fora o que a pessoa apagou, c a conta de cada extrato quando não é a que está na ficha, d o dia da carteira e reg o total registrado com ela
+let REC=pega('pat-arqs',[]), nArq=0, nCop=0, PL=null; // PL é a correção que o app oferece
+const TETO=2e7, poeRec=L=>{REC=L;return guarda('pat-arqs',L)}, marcaDe=o=>AQ.resumo(JSON.stringify(o)), deExtrato=f=>f.tipo==='extrato'||f.tipo==='pacote', fichas=async()=>new Map((await AQ.lista()).map(f=>[f.id,f]));
+const contaG=async()=>{nArq=await AQ?.quantos().catch(()=>0)||0;nCop=await claude.copias?.quantas().catch(()=>0)||0;if(PL)await reve()};
+const docsDe=(o,c,i)=>emMeses(o,c).map(d=>[c+'.'+d.mes,d,i]);
+// as leituras de antes de h. Ficam as 3 últimas e a que está nos dados
+const lembra=(a,h)=>{if(!a?.h)return{};const u=REC.find(e=>e.id===a.id)?.h,L=Object.entries({...a.ant,[a.h]:a.sai}).filter(([k])=>k!==h);return Object.fromEntries(L.filter(([k],i)=>k===u||i>=L.length-3))};
+// a leitura que entrou nos dados, sem o que a pessoa apagou e com cada extrato na sua conta
+const emConta=(L,c)=>L.map(x=>c&&c!==x[1].conta?[c+'.'+x[1].mes,{...x[1],conta:c},x[2]]:x), crua=(f,h)=>f&&(f.h===h?f.sai:f.ant?.[h])||null;
+const leitura=(f,e)=>{const s=crua(f,e.h);return s&&deExtrato(f)?s.filter(x=>!e.fora?.includes(x[2])).flatMap(x=>emConta([x],e.c?.[x[2]])):s};
 // guardar não pode travar nem derrubar o que a pessoa está fazendo
 const comPrazo=p=>Promise.race([p.catch(()=>{}),new Promise(k=>setTimeout(k,4e3))]), desfazArq=(f,x)=>Object.assign(async()=>{try{await f()}catch{}await contaG()},x);
 if(AQ)arq={
   // L traz [arquivo, ficha]. A resposta é a função que desfaz, e nela falta diz quantos não couberam
-  guarda:async L=>{const V=[],em=Date.now();let falta=0;const vai=(async()=>{const lido=await VERSAO;for(const[i,[f,p]]of L.entries())try{if(f.size>TETO)throw 0;const b=await f.arrayBuffer(),id=await AQ.id(b),a=await AQ.pega(id).catch(()=>null);await AQ.guarda({nome:f.name,mod:f.lastModified,em:em+i,lido,...p,dia:p.dia??hoje()},b);V.push([id,a])}catch{falta++}await contaG()})();
-    await comPrazo(vai);return desfazArq(async()=>{await vai;for(const[id,a]of V)await(a?AQ.poe(a):AQ.tira(id))},{falta})},
-  extratos:async T=>{try{return await arq.guarda(await Promise.all(T.filter(t=>t.L).map(async t=>[t.f,{tipo:'extrato',dia:t.hj,sai:t.L.flatMap(j=>docsDe(j.o,j.conta)),resp:t.L.map(({o,auto,conta})=>({conta,auto,ok:o.conf?.ok?1:0,...o.disse?{lado:o.mov.filter(m=>m.u).map(m=>[m.n,m.v,m.t])}:{}})),...t.pg?{pg:await aperta(t.pg)}:{}}])))}catch{return desfazArq(async()=>{},{falta:1})}},
+  guarda:async L=>{const V=[],antes=REC;let falta=0,fim=null;const vai=(async()=>{const lido=await VERSAO;
+      for(const[f,{reg,...p}]of L)try{if(f.size>TETO)throw 0;const b=await f.arrayBuffer(),id=await AQ.id(b),a=await AQ.pega(id).catch(()=>null),h=await marcaDe(p.sai),d=p.tipo==='posicao'?p.sai.d:null;
+        await AQ.guarda({nome:f.name,mod:f.lastModified,em:Date.now(),lido,h,ant:lembra(a,h),...p,dia:p.dia??hoje()},b);V.push([id,a]);if(!poeRec([...REC.filter(x=>x.id!==id&&(!d||x.d!==d)),{id,h,...d?{d}:{},...reg?{reg}:{}}]))throw 0}catch{falta++}
+      fim=REC;await contaG()})();
+    await comPrazo(vai);return desfazArq(async()=>{await vai;for(const[id,a]of V)await(a?AQ.poe(a):AQ.tira(id));poeRec(REC===fim?antes:REC.filter(x=>!V.some(v=>v[0]===x.id)))},{falta})},
+  extratos:async T=>{try{return await arq.guarda(await Promise.all(T.filter(t=>t.L).map(async t=>[t.f,{tipo:'extrato',dia:t.hj,sai:t.L.flatMap((j,i)=>docsDe(j.o,j.conta,i)),resp:t.L.map(({o,auto,conta})=>({conta,auto,ok:o.conf?.ok?1:0,...o.disse?{lado:ladoDe(o)}:{}})),...t.pg?{pg:await aperta(t.pg)}:{}}])))}catch{return desfazArq(async()=>{},{falta:1})}},
+  pacote:(f,N)=>arq.guarda([[f,{tipo:'pacote',sai:N.map(([id,d])=>[id,d,d.conta])}]]),
   // quando os dados saem do app, o arquivo continua guardado para poder ser lido de novo. Quem quiser apaga em Ajustes
-  larga:async f=>{const V=[];await comPrazo((async()=>{for(const a of await AQ.lista()){const n=f(a);if(n){await AQ.poe(n);V.push(a)}}})());return desfazArq(async()=>{for(const a of V)await AQ.poe(a)},{n:V.length})},
-  tiraConta:c=>arq.larga(f=>deExtrato(f)&&f.sai.some(([,d])=>d.conta===c)&&{...f,sai:f.sai.filter(([,d])=>d.conta!==c),fora:[...f.fora||[],c]}),
-  tiraPos:d=>arq.larga(f=>f.tipo==='posicao'&&!f.fora&&f.sai.d===d&&{...f,fora:1})};
+  tiraPos:async d=>{const antes=REC,L=REC.filter(x=>x.d!==d),n=REC.length-L.length;if(n)poeRec(L);return desfazArq(async()=>{if(n)poeRec(antes)},{n})},
+  tiraConta:async c=>{const antes=REC;let n=0;const vai=(async()=>{const F=await fichas(),L=[];for(const e of REC){const f=F.get(e.id),s=f&&deExtrato(f)?leitura(f,e)||[]:[],k=[...new Set(s.filter(x=>x[1].conta===c).map(x=>x[2]))];if(k.length)n++;if(!k.length||s.some(x=>!k.includes(x[2])))L.push(k.length?{...e,fora:[...e.fora||[],...k]}:e)}if(n)poeRec(L)})();
+    await comPrazo(vai);return desfazArq(async()=>{await vai;if(n)poeRec(antes)},{n})}};
 
 // ---------- ler de novo. Quando sai uma versão que lê diferente, o app refaz as contas com os arquivos guardados e pergunta antes de mudar qualquer número
-// lê como se fosse o dia em que a pessoa abriu e com as respostas que ela deu. Nulo quer dizer que a leitura de agora não serve, e aí fica a antiga
+const ladoDe=o=>o.mov.filter(m=>m.u).map(m=>[m.n,m.v,m.t]);
+// lê como se fosse o dia em que a pessoa abriu e com as respostas que ela deu. Nulo quer dizer que a leitura de agora não serve, e aí vale a antiga. Em outro, só a pessoa pode responder
 const relida=async f=>{const F=await arquivoDe(f),hj=f.dia;
-  if(!deExtrato(f)){const P=await leB3(await F.arrayBuffer());if(f.tipo==='negociacao')return P.neg||null;if(!P.itens||f.bate&&P.conferidas!==P.abas)return null;const d=f.auto===f.sai.d?diaDa(P.itens,f.nome,hj)[0]:null;return{d:d==null?f.sai.d:iso(d),itens:P.itens}}
-  const pg=f.pg&&await solta(f.pg),L=(await leExt(F,null,pg?async()=>pg.shift():undefined,hj)).L,N=[];if(L?.length!==f.resp.length)return null;
+  if(!deExtrato(f)){const P=await leB3(await F.arrayBuffer());if(f.tipo==='negociacao')return P.neg?{sai:P.neg}:null;if(!P.itens||f.bate&&P.conferidas!==P.abas)return null;const n=f.auto===f.sai.d?diaDa(P.itens,f.nome,hj)[0]:null,d=n==null?f.sai.d:iso(n);return{sai:{d,itens:P.itens},...n==null?{}:{auto:d}}}
+  const pg=f.pg&&await solta(f.pg),L=(await leExt(F,null,pg?async()=>pg.shift():undefined,hj)).L,sai=[],resp=[];if(!L?.some(o=>o.mov.length))return null;if(L.length!==f.resp.length)return{outro:1};
   for(const[i,o]of L.entries()){const r=f.resp[i],Q=[...r.lado||[]];if(r.ok&&!o.conf?.ok)return null;
-    if(o.semSinal&&!o.conf?.ok)for(const m of o.mov)if(m.u){const k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t&&Math.abs(x[1])===Math.abs(m.v));if(k<0)return null;m.v=Q.splice(k,1)[0][1]}
-    const b=bancoDa(r.conta);N.push(...docsDe(o,(!r.auto||r.auto===o.banco)&&!!o.cartao===ehCartao(r.conta)?r.conta:contaDe({...o,banco:r.auto&&o.banco||b})))}
-  return N.some(([,d])=>d.mov.length)?N.filter(([,d])=>!f.fora?.includes(d.conta)):null};
+    if(o.semSinal&&!o.conf?.ok)for(const m of o.mov)if(m.u){let k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t&&Math.abs(x[1])===Math.abs(m.v));if(k<0)k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t);if(k<0)return{outro:1};m.v=Math.sign(Q.splice(k,1)[0][1])*Math.abs(m.v)}
+    const igual=(!r.auto||!o.banco||r.auto===o.banco)&&!!o.cartao===ehCartao(r.conta),conta=igual?r.conta:(r.auto&&o.banco||bancoDa(r.conta))+(o.cartao?'-cartao':''),U=ladoDe(o);sai.push(...docsDe(o,conta,i));resp.push({conta,auto:r.auto&&(o.banco||r.auto),ok:o.conf?.ok?1:0,...r.lado?{lado:U.length?U:r.lado}:{}})}
+  return{sai,resp}};
 const refaz=(b,L)=>L.reduce((v,d)=>misturaMes(v,d),b), igualM=(a,b)=>{const k=d=>d?JSON.stringify([costura(faixas(d)),d.mov.map(m=>JSON.stringify(m)).sort()]):'';return k(a)===k(b)};
 // o que o mês c tem além do que veio em V
 const alem=(c,V)=>{const J=V.mov.map(m=>JSON.stringify(m)),mov=c.mov.filter(m=>{const j=J.indexOf(JSON.stringify(m));if(j<0)return true;J.splice(j,1);return false}),D=new Set,anda=(F,f)=>{for(const[a,z]of F)for(let k=a;k<=z;k++)f(k)};
   anda(faixas(c),k=>D.add(k));anda(faixas(V),k=>D.delete(k));for(const m of mov)D.add(m[0]);if(!D.size)return null;const F=costura([...D].map(k=>[k,k])),i=iniMes(c.mes);return{mes:c.mes,conta:c.conta,fonte:c.fonte,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
-// monta tudo que muda quando a leitura nova de M entra no lugar da antiga. F são todas as fichas, da mais velha para a mais nova
-const remendo=(F,M,lido)=>{const P={x:[],r:[],f:[],nao:[],diz:[]},novo=new Map(M.map(x=>[x.f.id,x.n])),sai=f=>novo.get(f.id)||f.sai,certa=(f,x)=>P.f.push({...f,...x,lido,recusa:undefined,difere:undefined}),E=F.filter(deExtrato);
+// os meses de um extrato de volta ao formato em que ele foi lido, para o app poder escolher a conta outra vez
+const doExt=L=>{const dia=(d,k)=>iniMes(d.mes)+k-1,c=L[0][1].conta,q=L.find(x=>x[1].certo)?.[1],[de,ate]=costura(L.flatMap(([,d])=>faixas(d).map(f=>f.map(k=>dia(d,k))))).at(-1);return{banco:bancoDa(c),cartao:ehCartao(c),de,ate,...q?{certo:q.certo.map(k=>dia(q,k))}:{},mov:L.flatMap(([,d])=>d.mov.map(m=>({n:dia(d,m[0]),v:m[1],t:m[2]})))}};
+// monta tudo que muda quando a leitura de hoje entra no lugar da que está nos dados. F são as fichas. m marca o que mudou e a pessoa ainda não recusou, s é a leitura que está nos dados e n a de hoje
+const remendo=F=>{const P={x:[],r:[],nao:[],diz:[],rec:REC},troca=new Map,marca=f=>f.outro?'outro':f.h,T=REC.filter(e=>F.has(e.id)).map(e=>{const f=F.get(e.id),s=leitura(f,e),m=(!!f.outro||f.h!==e.h)&&f.recusa!==marca(f);return{e,f,s,m,n:m&&s&&!f.outro?leitura(f,{...e,h:f.h,c:null}):null}}),E=T.filter(x=>x.s),da=t=>E.filter(x=>x.f.tipo===t), certa=(x,p)=>troca.set(x.e.id,{...x.e,h:x.f.h,...p});
+  P.vistos=T.filter(x=>x.m).map(x=>[x.e.id,marca(x.f)]);for(const x of T)if(x.m&&!x.s)P.nao.push(x.f);
   // extratos. Tirando do mês o que os arquivos puseram, sobra o que veio por outro caminho. Se a leitura antiga, posta de volta, não der o que está guardado, o app não mexe
-  const porMes=qual=>{const V=new Map;for(const f of E)for(const[id,d]of qual(f))V.has(id)?V.get(id).push(d):V.set(id,[d]);return V},atual=id=>XD.find(d=>d.id===id)||null,velho=porMes(f=>f.sai),B=new Map,ids=x=>[...new Set([...x.f.sai,...x.n].map(d=>d[0]))];
+  const EX=E.filter(x=>deExtrato(x.f)),junta=(V,[id,d])=>V.has(id)?V.get(id).push(d):V.set(id,[d]),atual=id=>XD.find(d=>d.id===id)||null,velho=new Map,depois=new Map,B=new Map;for(const x of EX)for(const y of x.s)junta(velho,y);
   const base=id=>{if(!B.has(id)){const c=atual(id),L=velho.get(id),b=L&&c?alem(c,refaz(null,L)):c;B.set(id,L&&!(c&&igualM(refaz(b,L),c))?undefined:b)}return B.get(id)};
-  const S=M.filter(x=>x.f.tipo==='extrato'&&(ids(x).every(id=>base(id)!==undefined)||!P.nao.push(x.f.id))),pode=new Set(S.map(x=>x.f.id)),depois=porMes(f=>pode.has(f.id)?sai(f):f.sai);for(const x of S)certa(x.f,{sai:x.n});
-  for(const id of new Set(S.flatMap(ids))){const c=atual(id),n=refaz(base(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}
+  if(EX.some(x=>x.m)){
+    // a conta de cada extrato foi escolhida pelo que havia na hora, e uma leitura errada pode ter criado uma segunda conta. O app refaz a história na ordem, em V com as leituras que entraram e em N com as de hoje, e só troca a conta se V chegar na escolha que foi feita
+    const V=new Map,mete=(M,L)=>{for(const[id,d]of L)M.set(id,{...misturaMes(M.get(id),d),id})},fam=c=>c.replace(/-\d+$/,'');for(const d of XD)if(d.mov&&base(d.id)!==null)V.set(d.id,base(d.id)?{...base(d.id),id:d.id}:d);
+    let N=new Map(V);for(const x of EX){const L=x.n||x.s,D=[],W=new Map(N),c={};
+      for(const i of new Set([...x.s,...L].map(y=>y[2]))){const n=L.filter(y=>y[2]===i),s=x.s.filter(y=>y[2]===i);if(!n.length){mete(V,s);continue}const r=s[0]?.[1].conta,k=n[0][1].conta,q=x.f.tipo!=='extrato'?k:r&&fam(r)===fam(k)&&contaDe(doExt(s),[...V.values()])!==r?r:contaDe(doExt(n),[...W.values()]),y=emConta(n,q);
+        D.push(...y);mete(W,y);mete(V,s);if(q!==crua(x.f,x.m?x.f.h:x.e.h).find(y=>y[2]===i)[1].conta)c[i]=q}
+      const pode=[...x.s,...D].every(y=>base(y[0])!==undefined),usa=pode&&(!x.m||x.n)?D:x.s;if(x.m&&usa!==D)P.nao.push(x.f);
+      if(usa===D){N=W;if(x.m||D.some((y,j)=>y[0]!==x.s[j]?.[0]))troca.set(x.e.id,{...x.e,h:x.m?x.f.h:x.e.h,c:Object.keys(c).length?c:undefined})}else mete(N,usa);for(const y of usa)junta(depois,y)}
+    for(const id of new Set([...velho.keys(),...depois.keys()])){if(base(id)===undefined)continue;const c=atual(id),n=refaz(base(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}}
   if(P.x.length){const D=comMud(P.x).filter(d=>d.mov);for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))P.x.push([d.id,null]);
     // a resposta dada para uma compra só acompanha a compra quando o dia ou o valor muda
     const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>[k,d.mes+d.mov[i][2]]):[]),V=I(P.x.map(([id])=>atual(id))),N=I(P.x.map(x=>x[1])),tem=new Set(N.map(x=>x[0])),tinha=new Set(V.map(x=>x[0])),livre=N.filter(x=>!tinha.has(x[0])),T=new Map,usa=JSON.stringify([cfg.cat,cfg.nota,cfg.par]);
     for(const[k,t]of V)if(!tem.has(k)&&usa.includes(k)){const j=livre.findIndex(x=>x[1]===t);if(j>=0)T.set(k,livre.splice(j,1)[0][0])}
     if(T.size){const re=(o,f)=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[f(k),v])),um=k=>k[0]==='#'&&T.has(k.slice(1))?'#'+T.get(k.slice(1)):k;P.cfg={cat:re(cfg.cat,um),nota:re(cfg.nota,um),par:re(cfg.par,k=>k.split('>').map(k=>T.get(k)||k).join('>'))}}}
-  // negociações. a é quantas iguais há hoje, v quantas a leitura antiga dava e n quantas a nova dá
-  const Q=M.filter(x=>x.f.tipo==='negociacao');if(Q.length){const G=F.filter(f=>f.tipo==='negociacao'),conta=L=>{const h=new Map;for(const t of L)h.set(chaveN(t),(h.get(chaveN(t))||0)+1);return h},une=q=>conta(G.reduce((A,f)=>uneNeg(A,q(f)),[])),A=conta(NEG.filter(t=>t.length>4)),V=une(f=>f.sai),N=une(sai),tira=new Map,poe=[];
+  // negociações. a é quantas iguais há hoje, v quantas a leitura antiga dava e z quantas ficam
+  const G=da('negociacao');if(G.some(x=>x.m)){const conta=L=>{const h=new Map;for(const t of L)h.set(chaveN(t),(h.get(chaveN(t))||0)+1);return h},une=q=>conta(G.reduce((A,x)=>uneNeg(A,q(x)),[])),A=conta(NEG.filter(t=>t.length>4)),V=une(x=>x.s),N=une(x=>x.n||x.s),tira=new Map,poe=[];
     for(const k of new Set([...V.keys(),...N.keys()])){const a=A.get(k)||0,v=V.get(k)||0,n=N.get(k)||0,z=a===v?n:Math.max(a,n);if(v===n||a<v)continue;if(z<a)tira.set(k,a-z);for(let i=a;i<z;i++)poe.push(k)}
-    for(const x of Q)certa(x.f,{sai:x.n});
+    for(const x of G)if(x.m)certa(x);
     if(tira.size||poe.length){const O=poe.map(k=>{const[d,t,q,p]=k.split('|');return[d,t,+q,+p,1]}),D=new Set(O.map(t=>t[0]+t[1])),q=NEG.length;P.neg=NEG.filter(t=>{if(t.length<5)return!D.has(t[0]+t[1]);const k=chaveN(t),r=tira.get(k)||0;if(r)tira.set(k,r-1);return!r}).concat(O);const z=P.neg.length;P.diz.push(()=>['Compras e vendas',`${z} negociações`,z===q?'com dia, quantidade ou preço diferente':`antes ${q}`])}}
-  // posições, e o total que foi registrado com elas
-  for(const{f,n}of M.filter(x=>x.f.tipo==='posicao')){const L=P.pos||doAparelho,p=L.find(p=>p.d===f.sai.d);if(!p||JSON.stringify(p.itens)!==JSON.stringify(f.sai.itens)){certa(f,{sai:n,auto:n.d});continue}
-    const d=n.d===p.d||![...POS,...L].some(q=>q.d===n.d)?n.d:p.d,T=q=>soma(calcula(q).map(x=>x.v)),a=T(f.sai),z=T({d,itens:n.itens}),r=f.reg&&R.find(r=>r.id===f.reg.id&&Math.abs(r.total-f.reg.total)<.005);let reg=f.reg;
-    if(r){const total=cent(r.total+z-a),k=r.n===num(p.d)&&!R.some(q=>q!==r&&q.n===num(d))?num(d):r.n;if(total!==r.total||k!==r.n){P.r.push([r.id,doc({...r,n:k,total})]);reg={...reg,total}}}
-    certa(f,{sai:{d,itens:n.itens},auto:f.auto===f.sai.d?n.d:f.auto,...reg?{reg}:{}});if(d===p.d&&JSON.stringify(n.itens)===JSON.stringify(p.itens))continue;
+  // carteiras, e o total que foi registrado com elas
+  for(const x of da('posicao'))if(x.m){const{e,s,n}=x,L=P.pos||doAparelho,p=L.find(p=>p.d===e.d);if(!p){troca.set(e.id,null);continue}if(JSON.stringify(p.itens)!==JSON.stringify(s.itens)){P.nao.push(x.f);continue}
+    const d=n.d===s.d||[...POS,...L].some(q=>q.d===n.d)?p.d:n.d,T=(d,I)=>soma(calcula({d,itens:I}).map(x=>x.v)),a=T(p.d,p.itens),z=T(d,n.itens),r=e.reg&&R.find(r=>r.id===e.reg.id&&Math.abs(r.total-e.reg.total)<.005);let reg=e.reg;
+    if(r){const total=cent(r.total+z-a),k=r.n===num(p.d)&&!R.some(q=>q!==r&&q.n===num(d))?num(d):r.n;if(total!==r.total||k!==r.n)P.r.push([r.id,doc({...r,n:k,total})]);reg={...reg,total}}
+    certa(x,{d,...reg?{reg}:{}});if(d===p.d&&JSON.stringify(n.itens)===JSON.stringify(p.itens))continue;
     P.pos=[...L.filter(q=>q!==p),{...p,d,itens:n.itens,v:1}].sort((a,b)=>a.d<b.d?-1:1);P.diz.push(()=>[`Carteira de ${dmy(num(d))}`,rs(z),d!==p.d?`antes no dia ${dmy(num(p.d))}`:Math.abs(z-a)>=.5?`antes ${rs(a)}`:'mesmo total, com outros detalhes'])}
-  P.vale=P.x.length+P.r.length>0||!!P.neg||!!P.pos;return P};
-const contrario=P=>({x:P.x.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]}),r:P.r.map(([id])=>[id,doc(R.find(r=>r.id===id))]),neg:P.neg&&NEG,pos:P.pos&&doAparelho,cfg:P.cfg&&{cat:cfg.cat,nota:cfg.nota,par:cfg.par},f:[]});
-const poePlano=async P=>{if(P.x.length)await gravaVarios(P.x);if(P.r.length)await gravaVarios(P.r,col);if(P.neg){NEG=P.neg;MED=medios(NEG);if(!guarda('pat-b3-neg',NEG))throw Error('espaco')}if(P.pos){doAparelho=P.pos;if(!guarda('pat-b3',doAparelho))throw Error('espaco')}if(P.cfg)salvaCfg(P.cfg);for(const f of P.f)await AQ.poe(f);mostra()};
-// MUD são os arquivos que hoje dariam outro resultado, e PL é o que mudaria
-let MUD=[],PL=null;const cRel=el('div','convite'),lRel=el('div','linhas'),sRel=el('button','bt','Corrigir'),nRel=el('button','lk','Deixar como está');cRel.id='cRel';lRel.id='reL';cRel.hidden=true;cRel.style.justifyItems='stretch';lRel.style.fontSize='15px';sRel.type=nRel.type='button';sRel.style.margin='0';
-{const b=el('div','bts');b.style.alignItems='center';b.append(sRel,nRel);cRel.append(el('h2','','Dá para corrigir seus dados'),el('p','','O app melhorou e leu de novo os arquivos que você já enviou. Isto ficaria diferente, sem você enviar nada.'),lRel,b);cReg.before(cRel)}
-ganchos.push(()=>{cRel.hidden=!PL;if(!PL||!muda('reL',PL.diz.map(f=>f()),oculto))return;const D=PL.diz;lRel.replaceChildren(...D.slice(0,D.length>5?4:5).map(f=>{const[t,v,s]=f();return lin(t,v,{s})}),...D.length>5?[lin(`E mais ${D.length-4}`,'')]:[])});
-const recusados=async M=>{const lido=await VERSAO,O=[];for(const{f,n}of M)O.push({...f,lido,recusa:await marcaDe(n)});return O};
-sRel.onclick=async()=>{sRel.disabled=true;try{const M=MUD,P=remendo(await AQ.lista(),M,await VERSAO);PL=null;MUD=[];if(!P.vale){mostra();return avisa('Esses dados mudaram. Para ler de novo, abra Ajustes, Arquivos guardados.')}
-    await claude.copias.agora('antes de corrigir').catch(()=>{});const A=contrario(P);try{await poePlano(P)}catch(x){await poePlano(A).catch(()=>{});mostra();return falhou(x)}
-    A.f=await recusados(M);avisa(P.f.length>1?`${P.f.length} arquivos corrigidos`:'Dados corrigidos',()=>poePlano(A).catch(falhou))}catch(x){falhou(x)}finally{sRel.disabled=false}};
-nRel.onclick=async()=>{const M=MUD;MUD=[];PL=null;mostra();for(const f of await recusados(M))await AQ.poe(f).catch(()=>{})};
+  if(troca.size)P.rec=REC.flatMap(e=>{const n=troca.has(e.id)?troca.get(e.id):e;return n?[n]:[]});P.n=troca.size;P.vale=P.x.length+P.r.length>0||!!P.neg||!!P.pos;return P};
+const contrario=P=>({x:P.x.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]}),r:P.r.map(([id])=>[id,doc(R.find(r=>r.id===id))]),neg:P.neg&&NEG,pos:P.pos&&doAparelho,cfg:P.cfg&&{cat:cfg.cat,nota:cfg.nota,par:cfg.par},rec:REC});
+const poePlano=async P=>{if(P.x.length)await gravaVarios(P.x);if(P.r.length)await gravaVarios(P.r,col);if(P.neg){NEG=P.neg;MED=medios(NEG);if(!guarda('pat-b3-neg',NEG))throw Error('espaco')}if(P.pos){doAparelho=P.pos;if(!guarda('pat-b3',doAparelho))throw Error('espaco')}if(P.cfg)salvaCfg(P.cfg);poeRec(P.rec);await reve()};
+// vê se há o que corrigir. O que não muda nenhum número entra sem perguntar
+const reve=async()=>{try{const P=remendo(await fichas());if(!P.vale&&P.rec!==REC)poeRec(P.rec);PL=P.vale||P.nao.length?P:null}catch{PL=null}mostra()};
+const cRel=el('div','convite'),tRel=el('h2'),pRel=el('p'),lRel=el('div','linhas'),sRel=el('button','bt'),nRel=el('button','lk','Deixar como está');cRel.id='cRel';lRel.id='reL';cRel.hidden=true;cRel.style.justifyItems='stretch';lRel.style.fontSize='15px';sRel.type=nRel.type='button';sRel.style.margin='0';
+{const b=el('div','bts');b.style.alignItems='center';b.append(sRel,nRel);cRel.append(tRel,pRel,lRel,b);cReg.before(cRel)}
+ganchos.push(()=>{cRel.hidden=!PL;if(!PL||!muda('reL',PL.vale,PL.diz.map(f=>f()),PL.nao.map(f=>f.id),oculto))return;const{vale,diz:D,nao:N}=PL,n=N.length;
+  tRel.textContent=vale?'Dá para corrigir seus dados':n>1?`Leia de novo ${n} arquivos`:'Leia de novo um arquivo';pRel.textContent=vale?'O app melhorou e leu de novo os arquivos que você já enviou. Isto ficaria diferente, sem você enviar nada.':'O app melhorou e hoje entende de outro jeito o que você já enviou, mas não consegue trocar sozinho.';sRel.textContent=vale?'Corrigir':'Ver arquivos';
+  const L=vale?D.map(f=>{const[t,v,s]=f();return lin(t,v,{s})}):N.map(f=>lin(dizArq(f),'',{s:f.nome}));lRel.replaceChildren(...L.length>5?[...L.slice(0,4),lin(`E mais ${L.length-4}`,'')]:L,...vale&&n?[lin(n>1?`Mais ${n} arquivos`:'Mais um arquivo','',{s:'para ler de novo em Ajustes, Arquivos guardados'})]:[])});
+const recusa=async L=>{for(const[id,k]of L)await AQ.muda(id,{recusa:k}).catch(()=>{});await reve()};
+sRel.onclick=async()=>{if(!PL?.vale)return verArquivos();sRel.disabled=true;try{const P=remendo(await fichas());if(!P.vale){await reve();return avisa('Seus dados já estão certos')}
+    await claude.copias.agora('antes de corrigir').catch(()=>{});const A=contrario(P),V=P.vistos.filter(([id])=>!P.nao.some(f=>f.id===id));try{await poePlano(P)}catch(x){await poePlano(A).catch(()=>{});return falhou(x)}
+    avisa(P.n>1?`${P.n} arquivos corrigidos`:'Dados corrigidos',()=>recusa(V).then(()=>poePlano(A)).catch(falhou))}catch(x){falhou(x)}finally{sRel.disabled=false}};
+nRel.onclick=async()=>{const V=PL?.vistos||[];PL=null;mostra();await recusa(V)};
 const folga=()=>new Promise(k=>{const vai=()=>document.hidden?document.addEventListener('visibilitychange',vai,{once:true}):self.requestIdleCallback?requestIdleCallback(()=>k(),{timeout:4e3}):setTimeout(k,300);vai()});
-// um arquivo por vez, com o app parado, e só quando a versão mudou
-const releitura=async()=>{const v=await VERSAO;if(!v||pega('pat-lido','')===v)return;const parou=pega('pat-lendo',null),M=[];let falta=false;
-  for(const f of await AQ.lista()){if(f.lido===v)continue;await folga();
+// um arquivo por vez, com o app parado, e só quando a versão ou a receita mudou
+const releitura=async()=>{const v=await VERSAO,k=async()=>v+await marcaDe(REC);if(!v||pega('pat-lido','')===await k())return;const parou=pega('pat-lendo',null),F=await fichas();let falta=false;
+  for(const{id,h:dado}of REC){const f=F.get(id);if(!f||f.lido===v)continue;await folga();
     // se o app fechou duas vezes no meio do mesmo arquivo, ele fica como está
-    const vez=parou?.id===f.id?parou.n+1:1;let n=null;if(vez<3&&f.tipo!=='pacote'&&(deExtrato(f)?f.sai.length:!f.fora)){guarda('pat-lendo',{id:f.id,n:vez});try{n=await relida(f)}catch(x){n=x?.message==='rede'?0:null}localStorage.removeItem('pat-lendo')}
-    if(n===0)falta=true;else if(n&&JSON.stringify(n)!==JSON.stringify(f.sai)&&await marcaDe(n)!==f.recusa)M.push({f,n});else await AQ.muda(f.id,{lido:v})}
-  if(!M.length){if(!falta)guarda('pat-lido',v);return}
-  const P=remendo(await AQ.lista(),M,v);for(const id of P.nao)await AQ.muda(id,{lido:v,difere:1});
-  // o que não muda nenhum número entra sem perguntar
-  if(P.vale){const s=new Set(P.f.map(f=>f.id));MUD=M.filter(x=>s.has(x.f.id));PL=P;mostra()}else for(const f of P.f)await AQ.poe(f)};
+    const vez=parou?.id===id?parou.n+1:1;let n=null;if(vez<3&&f.tipo!=='pacote'){guarda('pat-lendo',{id,n:vez});try{n=await relida(f)}catch(x){n=x?.message==='rede'?0:null}localStorage.removeItem('pat-lendo')}
+    if(n===0){falta=true;continue}
+    // se a leitura de agora não serve, vale a que está nos dados
+    const h=n?.sai?await marcaDe(n.sai):!n&&f.ant?.[dado]?dado:null;await AQ.muda(id,{lido:v,outro:n?.outro,...h?{...n||{sai:f.ant[dado]},h,ant:lembra(f,h)}:{}},f.em)}
+  await reve();if(!falta&&!PL)guarda('pat-lido',await k())};
 
 // ---------- ver, ler de novo, baixar e apagar os originais
 const arquivoDe=async f=>new File([await AQ.bytes(f.id)],f.nome,{lastModified:f.mod}), semArq=()=>avisa('Não deu para abrir esse arquivo.');
-const dizArq=f=>{if(f.tipo==='posicao')return`Posição de ${dmy(num(f.sai.d))}`;if(f.tipo==='negociacao'){const D=f.sai.map(t=>t[0]).sort();return`Negociações de ${dmy(num(D[0]))} a ${dmy(num(D.at(-1)))}`}
-  const C=[...new Set(f.sai.map(([,d])=>nomeBanco(d.conta)))],M=[...new Set(f.sai.map(([,d])=>d.mes))].sort();return M.length?`${C.join(', ')}, ${nomeMes(M[0])}${M.length>1?` a ${nomeMes(M.at(-1))}`:''}`:'Extrato que saiu dos seus dados'};
+const dizArq=(f,e=REC.find(e=>e.id===f.id))=>{if(f.tipo==='posicao')return`Posição de ${dmy(num(e?.d||f.sai.d))}`;if(f.tipo==='negociacao'){const D=f.sai.map(t=>t[0]).sort();return`Negociações de ${dmy(num(D[0]))} a ${dmy(num(D.at(-1)))}`}
+  const S=e&&leitura(f,e)||f.sai,C=[...new Set(S.map(([,d])=>nomeBanco(d.conta)))],M=[...new Set(S.map(([,d])=>d.mes))].sort();return`${C.join(', ')}, ${nomeMes(M[0])}${M.length>1?` a ${nomeMes(M.at(-1))}`:''}`};
 const verArquivo=f=>menuS([['Ler de novo','Como se você enviasse outra vez',async()=>{let a;try{a=await arquivoDe(f)}catch{return semArq()}await abreArquivos([a],f.dia)}],
   ['Baixar','Uma cópia do original',async()=>{try{baixa(await arquivoDe(f))}catch{semArq()}}],
-  ['Apagar','Seus números continuam no app',async()=>{try{const b=await AQ.bytes(f.id);await AQ.tira(f.id);await contaG();avisa('Arquivo apagado',()=>AQ.guarda(f,b).then(contaG).catch(falhou))}catch(x){falhou(x)}}]],dizArq(f),`${f.nome}, de ${F01.format(Math.max(.1,f.tam/1048576))} MB. Você abriu em ${dmy(diaDo(f.em))}.`);
+  ['Apagar','Seus números continuam no app',async()=>{try{const b=await AQ.bytes(f.id);await AQ.tira(f.id);await contaG();avisa('Arquivo apagado',()=>AQ.guarda(f,b).then(contaG).catch(falhou))}catch(x){falhou(x)}}]],dizArq(f),`${f.nome}, de ${f.tam<1048576?`${Math.ceil(f.tam/1024)} KB`:`${F01.format(f.tam/1048576)} MB`}. Você abriu em ${dmy(diaDo(f.em))}.`);
 const verArquivos=async()=>{let L;try{L=(await AQ.lista()).reverse()}catch{L=[]}if(!L.length)return avisa('Nenhum arquivo guardado.');
-  menuS([...L.map(f=>[dizArq(f),[f.nome,f.tipo==='posicao'&&f.fora?'fora dos seus dados':`aberto em ${dmy(diaDo(f.em))}`,f.difere?'hoje o app lê diferente':''].filter(Boolean).join(', '),()=>verArquivo(f)]),
+  menuS([...L.map(f=>{const e=REC.find(e=>e.id===f.id);return[dizArq(f,e),`${f.nome}, ${!e?'fora dos seus dados':f.outro||f.h!==e.h?'hoje o app lê de outro jeito':`aberto em ${dmy(diaDo(f.em))}`}`,()=>verArquivo(f)]}),
     ...L.length>1?[['Apagar todos','Seus números continuam no app',()=>menuS([[`Apagar os ${L.length} arquivos`,'Não dá para desfazer',async()=>{for(const f of L)await AQ.tira(f.id).catch(()=>{});await contaG();avisa('Arquivos apagados')}]],'Apagar todos os arquivos?','Se o app ler algo errado, você vai precisar enviar de novo.','Cancelar')]]:[]],'Arquivos guardados','São os originais que você abriu. Se o app ler algo errado, dá para ler de novo sem procurar o arquivo. Ficam só neste aparelho e no backup.')};
 // ---------- voltar para uma cópia que o app fez sozinho
 const quando=e=>`${dmy(diaDo(e))} às ${new Date(e).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`, plural=(n,a,b)=>`${n} ${n===1?a:b}`;
 const verCopias=async()=>{let L;try{L=await claude.copias.lista()}catch{L=[]}if(!L.length)return avisa('Nenhuma cópia guardada.');
-  menuS(L.map(({em,n})=>{const d=[plural(n.r,'registro','registros'),n.e&&plural(n.e,'mês de gastos','meses de gastos'),n.p&&plural(n.p,'carteira','carteiras')].filter(Boolean).join(', ');return[quando(em),d,()=>menuS([['Voltar para esta cópia','Troca tudo pelo que havia nessa hora',async()=>{try{await recomeca(await claude.copias.volta(em),'Cópia restaurada')}catch(x){avisa(PQB[x?.message]||'Não deu para abrir essa cópia.')}}]],quando(em),`${d}. O que está no app agora também fica guardado como cópia.`,'Cancelar')]}),'Cópias automáticas','O app guarda uma quando algo muda. Elas somem junto com o aparelho, então não substituem o backup.')};
+  menuS(L.map(({em,n})=>{const d=[plural(n.r,'registro','registros'),n.e&&plural(n.e,'mês de gastos','meses de gastos'),n.p&&plural(n.p,'carteira','carteiras')].filter(Boolean).join(', ');return[quando(em),d,()=>menuS([['Voltar para esta cópia','Troca tudo pelo que havia nessa hora',async()=>{try{await recomeca(await claude.copias.volta(em),'Cópia restaurada')}catch(x){avisa(PQB[x?.message]||'Não deu para abrir essa cópia.')}}]],quando(em),`${d}. O que está no app agora também fica guardado como cópia.`,'Cancelar')]}),'Cópias automáticas','O app guarda uma quando algo muda. Se você perder o aparelho, elas vão junto, então não substituem o backup.')};
 maisAjustes.push(()=>nArq>0&&['Backup','gaveta','Arquivos guardados',nArq>1?`Os ${nArq} originais que você abriu`:'O original que você abriu',verArquivos]);
 maisAjustes.push(()=>nCop>0&&['Backup','relogio','Cópias automáticas','Para voltar no tempo',verCopias]);
 // o que estava estragado e voltou de uma cópia. A pessoa precisa saber, porque pode faltar o que veio depois dela
@@ -1929,7 +1954,7 @@ let partiu=false;ganchos.push(()=>{if(partiu||!temR||!temC||!temX)return;partiu=
   {const F=await claude.recebidos();if(F.length)await abreArquivos(F)}
   taxasBC();contaG();
   // com o app aberto e parado, lê de novo o que uma versão nova leria diferente e depois arruma a gaveta
-  setTimeout(()=>{const l=claude.sozinho(releitura).catch(()=>{});setTimeout(()=>l.then(()=>claude.faxina()).then(contaG).catch(()=>{}),57e3)},3e3)},60)});
+  setTimeout(()=>{if(claude.firme===false)mostra();const l=claude.sozinho(releitura).catch(()=>{});setTimeout(()=>l.then(()=>claude.faxina()).then(contaG).catch(()=>{}),57e3)},3e3)},60)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&partiu)taxasBC()});
 if('serviceWorker'in navigator){const tinha=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});let ja=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(tinha&&!ja){ja=true;avisa('O app tem uma versão nova',()=>location.reload());$('aviso').lastElementChild.textContent='Atualizar'}})}
 

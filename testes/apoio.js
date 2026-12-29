@@ -6,7 +6,7 @@ const RAIZ=path.join(__dirname,'..','patrimonio'), AGORA='2026-12-29T12:00:00-03
 const TIPO={'.js':'text/javascript','.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.woff2':'font/woff2'};
 
 // ---------- o app guarda tudo dentro de um bloco. Os testes entram nele por uma janela que só este servidor abre
-const NOMES='R X XD MV CT GX FL cfg an K POS doAparelho NEG MED MAN LT lida regV guardaPos somaNeg medios lotes misturaMes mudancas emMeses contaDe reune ensaia comMud bolsa semanaEm uteis util num iso hoje dmy taxas taxasBC mostra doDia salvaCfg calcula segs cresce contrato leB3 diaDa LE abreArquivos leArquivosB3 leUm montaK achaReg feriados cobre lista arq AQ VERSAO releitura remendo relida MUD PL nArq nCop alem refaz igualM uneNeg'.split(' ').filter(n=>/^[\w$]+$/.test(n));
+const NOMES='R X XD MV CT GX FL cfg an K POS doAparelho NEG MED MAN LT lida regV guardaPos somaNeg medios lotes misturaMes mudancas emMeses contaDe reune ensaia comMud bolsa semanaEm uteis util num iso hoje dmy taxas taxasBC mostra doDia salvaCfg calcula segs cresce contrato leB3 diaDa LE abreArquivos leArquivosB3 leUm montaK achaReg feriados cobre lista arq AQ VERSAO releitura remendo relida reve fichas leitura REC PL nArq nCop alem refaz igualM uneNeg'.split(' ').filter(n=>/^[\w$]+$/.test(n));
 const JANELA=`\n;window.T=Object.defineProperties({},{${NOMES.map(n=>`${n}:{get(){try{return ${n}}catch{return undefined}}}`).join(',')},testa:{value:c=>eval(c)}});\n}`;
 const comJanela=t=>{t=t.trimEnd();return t.slice(0,t.lastIndexOf('}'))+JANELA};
 
@@ -20,9 +20,9 @@ const serve=(dir=RAIZ)=>new Promise(pronto=>{const s={dir,troca:[],pedidos:[]};
 
 const navegador=()=>chromium.launch();
 // abre o app com o que estiver em ls. bcb responde no lugar do Banco Central, que sem isso fica fora do ar
-const abre=async(br,s,{ls={},relogio=AGORA,bcb,sw=false,contexto={},efeitos=false,espera=true}={})=>{
+const abre=async(br,s,{ls={},relogio=AGORA,bcb,sw=false,contexto={},efeitos=false,espera=true,antes}={})=>{
   const c=await br.newContext({serviceWorkers:sw?'allow':'block',locale:'pt-BR',timezoneId:'America/Sao_Paulo',acceptDownloads:true,reducedMotion:efeitos?'no-preference':'reduce',...contexto});
-  await c.route(/bcb\.gov\.br/,bcb||(r=>r.abort()));const p=await c.newPage();p.erros=[];p.on('pageerror',e=>p.erros.push(e.message));if(relogio)await p.clock.setFixedTime(new Date(relogio));
+  await c.route(/bcb\.gov\.br/,bcb||(r=>r.abort()));if(antes)await c.addInitScript(antes);const p=await c.newPage();p.erros=[];p.on('pageerror',e=>p.erros.push(e.message));if(relogio)await p.clock.setFixedTime(new Date(relogio));
   await p.goto(s.url+'manifest.webmanifest');await p.evaluate(l=>{for(const k in l)localStorage.setItem(k,typeof l[k]==='string'?l[k]:JSON.stringify(l[k]))},{...efeitos?{}:{'pat-efeitos':0},...ls});
   await p.goto(s.url);if(espera)await pronto(p);return p};
 const pronto=p=>p.waitForFunction(()=>window.T?.cfg&&document.getElementById('tRot')?.textContent&&(T.R.length?T.R.length<2||T.an:true)||document.getElementById('trava'),null,{timeout:15e3});
@@ -30,6 +30,15 @@ const recarrega=async p=>{await p.reload();await pronto(p)};
 const guardado=(p,k)=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),k);
 const aviso=p=>p.evaluate(()=>{const a=document.getElementById('aviso');return a.hidden?'':a.firstElementChild.textContent});
 const espera=(p,f,a,t=8e3)=>p.waitForFunction(f,a,{timeout:t});
+// o waitForFunction não espera função que responde depois. Esta espera
+const ate=async(p,f,a,t=8e3)=>{for(const fim=Date.now()+t;!await p.evaluate(f,a);await p.waitForTimeout(40))if(Date.now()>fim)throw Error('não aconteceu a tempo: '+String(f).slice(0,160))};
+// até o app parar de gravar
+const quieto=async p=>{for(let a,n=0;n<3;await p.waitForTimeout(60)){const b=await p.evaluate(()=>JSON.stringify([Object.entries(localStorage).sort(),!!window.T?.PL]));n=a===b?n+1:0;a=b}};
+
+// abre arquivos como a pessoa faria, escolhe o banco se o app perguntar e guarda. L é [[nome, conteúdo, data do arquivo]]
+const envia=(p,L)=>p.evaluate(L=>T.abreArquivos(L.map(([n,b,m])=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,m?{lastModified:m}:{}))),L.map(([n,b,m])=>[n,b.toString('base64'),m||0]));
+const guardaExt=async(p,banco='itau')=>{const s=await p.$('#leC select');if(s)await s.selectOption(banco);await p.waitForSelector('#leG:not([hidden])');await p.evaluate(()=>document.getElementById('leG').onclick())};
+const meses=p=>p.evaluate(()=>Object.fromEntries(T.XD.filter(d=>d.mov).map(d=>[d.id,d.mov.length]).sort((a,b)=>a[0]<b[0]?-1:1)));
 
 // ---------- números inventados, sempre os mesmos para a mesma semente
 const sorte=(a=1)=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -96,4 +105,4 @@ const rico=async p=>{const D=['2026-06-29','2026-09-28','2026-11-30','2026-12-21
   return{'pat-dados':{registros:reg,extrato:ext,b3:{},ajustes:{semana:300,bolsa:{valor:700,desde:'2025-03-06'},nome:PESSOA,repasse:['Ana Ficticia'],fora:{d:'2026-12-21',cripto:1200,outros:300,tx:102},plano:{'Bolsa Brasil':25,'Bolsa exterior':15,'CDI e Selic':35,IPCA:15,Prefixado:10},meta:1e5,cen:{k:'mercado',cdi:11,ipca:4},cat:{'xyz qwerty':'compras','loja numero um':'casa'},nota:{'loja numero um':'Coisas da casa'},cdiVisto:'2026-12-28',antes:[{ate:'2025-06-30',valor:250}],col:{}}},
     'pat-b3':pos,'pat-b3-neg':[['2025-08-11','ABCD3',100,10.1],['2025-10-06','EFGH4',50,28],['2026-02-02','ABCD3',50,11.3],['2026-05-04','ABCD3',-20,12],['2026-07-06','ABCD3',120,11.9],['2026-08-10','XPTO11',25,95]],'pat-custos':{CDB00A:{v:5000,d:'2025-09-15'},IJKL34:{q:30,p:40,d:'2025-07-01'},'Tesouro IPCA+ 2035':{d:'2025-06-02'}},'pat-salvo':Date.parse('2026-12-20T12:00:00Z'),'pat-mudou':Date.parse('2026-12-27T12:00:00Z'),'pat-inst':1,'pat-semsenha':1}};
 
-module.exports={RAIZ,AGORA,PESSOA,LOJAS,AMIGOS,serve,navegador,abre,pronto,recarrega,guardado,aviso,espera,sorte,num,iso,dmy,cent,zip,xlsx,negociacao,posicao,csv,ofx,pdf,base,registros,extratos,outros,carteira,le,rico};
+module.exports={RAIZ,AGORA,PESSOA,LOJAS,AMIGOS,serve,navegador,abre,pronto,recarrega,guardado,aviso,espera,ate,quieto,envia,guardaExt,meses,sorte,num,iso,dmy,cent,zip,xlsx,negociacao,posicao,csv,ofx,pdf,base,registros,extratos,outros,carteira,le,rico};
