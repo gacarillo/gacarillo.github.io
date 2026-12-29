@@ -43,6 +43,9 @@ test('planilha errada da B3 é recusada pelo nome certo',async()=>{const p=await
   for(const[b,r]of[[mov,/extrato de Movimentação/],[neg,/não tem nenhuma compra ou venda/]]){await A.envia(p,[['planilha.xlsx',b]]);ok.match(await p.textContent('#leC'),r);ok.equal(await p.isHidden('#leG'),true);await p.evaluate(()=>document.getElementById('dLei').close())}
   await p.setInputFiles('#fNeg',{name:'negociacao.xlsx',mimeType:'application/octet-stream',buffer:neg});await p.waitForSelector('#dRuim[open]');ok.match(await p.textContent('#xP'),/não tem nenhuma compra ou venda/);await fecha(p)});
 
+test('uma categoria que não existe mais no app não quebra a tela, e a resposta continua guardada',async()=>{const ls=cat=>({'pat-dados':A.base({extrato:A.extratos(2),ajustes:{semana:300,cat}})}),p=await abre(ls({})),K=await p.evaluate(()=>{const m=T.MV.filter(m=>m.tp==='gasto'&&m.gasto).at(-1);return['#'+m.id,T.testa('chaveQuem')(m.quem)]}),tela=p=>p.evaluate(()=>{location.hash='meses';return document.getElementById('v-meses').textContent}),certo=await tela(p);await fecha(p);
+  for(const k of K){const q=await abre(ls({[k]:'saiudoapp'}));ok.equal((await tela(q)).length,certo.length);ok.deepEqual(await q.evaluate(()=>T.cfg.cat),{[k]:'saiudoapp'});await fecha(q)}});
+
 test('um arquivo ruim não impede os outros da B3',async()=>{const p=await abre(),b=await A.carteira(p,'2026-12-21');await p.evaluate(L=>T.leArquivosB3(L.map(([n,b])=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n))),[['x.xlsx',Buffer.from('nada').toString('base64')],['neg.xlsx',A.negociacao([['2026-02-02','ABCD3',10,10]]).toString('base64')],['pos-2026-12-22.xlsx',b.toString('base64')]]);
   ok.equal(await p.evaluate(()=>T.NEG.length),1);ok.equal(await p.isVisible('#dPos'),true);ok.equal(await p.inputValue('#pD'),'2026-12-21');ok.equal(await p.isVisible('#dRuim'),true);await fecha(p)});
 

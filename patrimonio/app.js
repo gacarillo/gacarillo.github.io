@@ -476,8 +476,8 @@ const tipoDe=(m,c)=>{const q=limpa(m.t),b=bancoDa(c),card=ehCartao(c),eu=souEu(m
   if(CORRETORA.has(b)&&!PASSA.test(q)&&!/^(compra (no|com|de|em)? ?(debito|credito|cartao)|pagamento|boleto)/.test(q))return'invest';
   if(m.v>=5e3&&!ESTORNA.test(q))return'aporte';if((cfg.repasse||[]).some(r=>r&&q.includes(limpa(r))))return'repasse';
   if(m.v>0)return ESTORNA.test(q)?'volta':'renda';if(FATURA.test(q)&&!/^compra/.test(q))return'fatura';return'gasto'};
-// a resposta da pessoa vem antes. Sem ela, vale o que o texto diz
-const catDe=(m,quem)=>{const k=chaveQuem(quem),A=cfg.cat||{};if(m.id&&A['#'+m.id])return[A['#'+m.id],2];if(k&&A[k])return[A[k],2];const j=m.t+'\n'+(m.k||'')+'\n'+quem;let r=CATT.get(j);if(!r){r=catTexto(m,quem);if(CATT.size>3e4)CATT.clear();CATT.set(j,r)}return r};
+// a resposta da pessoa vem antes. Sem ela, ou se a categoria não existe mais nesta versão, vale o que o texto diz
+const catDe=(m,quem)=>{const k=chaveQuem(quem),A=cfg.cat||{};if(m.id&&CATS[A['#'+m.id]])return[A['#'+m.id],2];if(k&&CATS[A[k]])return[A[k],2];const j=m.t+'\n'+(m.k||'')+'\n'+quem;let r=CATT.get(j);if(!r){r=catTexto(m,quem);if(CATT.size>3e4)CATT.clear();CATT.set(j,r)}return r};
 const CATT=new Map, catTexto=(m,quem)=>{const q=limpa(semIof(m.t)),s=limpa(partesDe(m.t)[1])||q;
   for(const[r,,c]of MARCAS)if(r.test(s))return[c,1];if(/^(saque|tarifa|tar\b|cesta|iof|juros|multa|encargo)/.test(q))return[/^saque/.test(q)?'saque':'tarifas',1];
   const transf=/\b(pix|transf\w*|ted|doc|tev)\b/.test(q);if(transf&&ehPessoa(quem))return['pessoas',1];for(const[c,r]of RAMOS)if(r.test(s))return[c,1];if(m.k){const z=limpa(m.k);for(const[c,r]of DOBANCO)if(r.test(z))return[c,1]}
@@ -1852,6 +1852,22 @@ const alem=(c,V)=>{const J=V.mov.map(m=>JSON.stringify(m)),mov=c.mov.filter(m=>{
   anda(faixas(c),k=>D.add(k));anda(faixas(V),k=>D.delete(k));for(const m of mov)D.add(m[0]);if(!D.size)return null;const F=costura([...D].map(k=>[k,k])),i=iniMes(c.mes);return{mes:c.mes,conta:c.conta,fonte:c.fonte,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
 // os meses de um extrato de volta ao formato em que ele foi lido, para o app poder escolher a conta outra vez
 const doExt=L=>{const dia=(d,k)=>iniMes(d.mes)+k-1,c=L[0][1].conta,q=L.find(x=>x[1].certo)?.[1],[de,ate]=costura(L.flatMap(([,d])=>faixas(d).map(f=>f.map(k=>dia(d,k))))).at(-1);return{banco:bancoDa(c),cartao:ehCartao(c),de,ate,...q?{certo:q.certo.map(k=>dia(q,k))}:{},mov:L.flatMap(([,d])=>d.mov.map(m=>({n:dia(d,m[0]),v:m[1],t:m[2]})))}};
+// itau, itau-2 e itau-3 são a mesma família
+const fam=c=>c.replace(/-\d+$/,'');
+// o que a pessoa respondeu acompanha a compra e o nome quando a leitura nova muda o dia, o valor, o nome ou a conta. x são os meses que mudam e D todos os meses como vão ficar
+const segue=(x,D)=>{const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>({k,c:d.conta,m:d.mes,n:iniMes(d.mes)+d.mov[i][0],v:d.mov[i][1],t:d.mov[i][2]})):[]), nome=o=>chaveQuem(quemDe(o.t)), dito=q=>!!q&&(cfg.cat?.[q]!=null||cfg.nota?.[q]!=null), usa=JSON.stringify([cfg.cat,cfg.nota,cfg.par]);
+  const V=I(x.map(([id])=>XD.find(d=>d.id===id))).sort((a,b)=>a.n-b.n),G=I(D),K=new Map(G.map(o=>[o.k,o])),tinha=new Set(V.map(o=>o.k)),tem=new Set(I(x.map(y=>y[1])).map(o=>o.k)),contas=new Set(G.map(o=>o.c)),T=new Map,foi=new Set;
+  // entre as que não existiam, ou as que já estavam na outra conta quando a repetida deixa de existir. Vale a de mesmo nome, com a mesma conta, o mesmo valor e o dia mais perto. Longe dali, só se for a única de mesmo nome e valor, como quando o dia e o mês vieram trocados. Com outro nome, só se for a única de mesmo valor por perto
+  const vale=o=>Math.abs(o.v), custo=(a,b)=>(a.c===b.c?0:fam(a.c)===fam(b.c)?1e6:2e6)+(a.v===b.v?0:vale(a)===vale(b)?1e3:2e3)+Math.abs(a.n-b.n), perto=(a,b)=>Math.abs(a.n-b.n)<4, unica=L=>L.length===1?L[0]:null;
+  const por=f=>{const M=new Map;for(const o of G)M.has(f(o))?M.get(f(o)).push(o):M.set(f(o),[o]);return k=>M.get(k)||[]}, comNome=por(o=>o.t), comValor=por(vale), pode=o=>b=>!foi.has(b.k)&&(tinha.has(b.k)?!contas.has(o.c)&&fam(b.c)===fam(o.c)&&!usa.includes(b.k):tem.has(b.k));
+  const acha=o=>{const M=comNome(o.t);if(K.has(o.k))return M.find(b=>!custo(o,b))||null;const L=M.filter(pode(o)).sort((a,b)=>custo(o,a)-custo(o,b));
+    return L.find(b=>b.m===o.m||perto(b,o))||unica(L.filter(b=>vale(b)===vale(o)))||(L.length?null:unica(comValor(vale(o)).filter(b=>perto(b,o)&&pode(o)(b))))};
+  for(const o of V)if(usa.includes(o.k)&&K.get(o.k)?.t!==o.t){const b=acha(o);if(b){T.set(o.k,b.k);foi.add(b.k)}}
+  // o nome que é novo, ou que ficou no lugar de um que sumiu, recebe o que foi dito do nome antigo
+  const N=new Map;for(const o of V){const q=nome(o);if(!dito(q))continue;const b=K.get(T.get(o.k)||o.k)||acha(o),z=b&&nome(b);if(z&&z!==q)N.set(z,q)}
+  if(N.size){const antes=new Set(I(XD).map(nome)),depois=new Set(G.map(nome));for(const[z,q]of N)if(antes.has(z)&&depois.has(q))N.delete(z)}
+  if(!T.size&&!N.size)return null;const novo=k=>k[0]==='#'&&T.has(k.slice(1))?'#'+T.get(k.slice(1)):k, re=(o,f)=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[f(k),v])), poe=o=>{const r=re(o,novo);for(const[z,q]of N)if(o?.[q]!=null&&r[z]==null)r[z]=o[q];return r};
+  return{cat:poe(cfg.cat),nota:poe(cfg.nota),par:re(cfg.par,k=>k.split('>').map(k=>T.get(k)||k).join('>'))}};
 // monta tudo que muda quando a leitura de hoje entra no lugar da que está nos dados. F são as fichas. m marca o que mudou e a pessoa ainda não recusou, s é a leitura que está nos dados e n a de hoje
 const remendo=F=>{const P={x:[],r:[],nao:[],diz:[],rec:REC},troca=new Map,marca=f=>f.outro?'outro':f.h,T=REC.filter(e=>F.has(e.id)).map(e=>{const f=F.get(e.id),s=leitura(f,e),m=(!!f.outro||f.h!==e.h)&&f.recusa!==marca(f);return{e,f,s,m,n:m&&s&&!f.outro?leitura(f,{...e,h:f.h,c:null}):null}}),E=T.filter(x=>x.s),da=t=>E.filter(x=>x.f.tipo===t), certa=(x,p)=>troca.set(x.e.id,{...x.e,h:x.f.h,...p});
   P.vistos=T.filter(x=>x.m).map(x=>[x.e.id,marca(x.f)]);for(const x of T)if(x.m&&!x.s)P.nao.push(x.f);
@@ -1860,18 +1876,19 @@ const remendo=F=>{const P={x:[],r:[],nao:[],diz:[],rec:REC},troca=new Map,marca=
   const base=id=>{if(!B.has(id)){const c=atual(id),L=velho.get(id),b=L&&c?alem(c,refaz(null,L)):c;B.set(id,L&&!(c&&igualM(refaz(b,L),c))?undefined:b)}return B.get(id)};
   if(EX.some(x=>x.m)){
     // a conta de cada extrato foi escolhida pelo que havia na hora, e uma leitura errada pode ter criado uma segunda conta. O app refaz a história na ordem, em V com as leituras que entraram e em N com as de hoje, e só troca a conta se V chegar na escolha que foi feita
-    const V=new Map,mete=(M,L)=>{for(const[id,d]of L)M.set(id,{...misturaMes(M.get(id),d),id})},fam=c=>c.replace(/-\d+$/,'');for(const d of XD)if(d.mov&&base(d.id)!==null)V.set(d.id,base(d.id)?{...base(d.id),id:d.id}:d);
-    let N=new Map(V);for(const x of EX){const L=x.n||x.s,D=[],W=new Map(N),c={};
+    const V=new Map,mete=(M,L)=>{for(const[id,d]of L)M.set(id,{...misturaMes(M.get(id),d),id})};for(const d of XD)if(d.mov&&base(d.id)!==null)V.set(d.id,base(d.id)?{...base(d.id),id:d.id}:d);
+    let N=new Map(V);for(const x of EX){const L=x.n||x.s,D=[],W=new Map(N);
       for(const i of new Set([...x.s,...L].map(y=>y[2]))){const n=L.filter(y=>y[2]===i),s=x.s.filter(y=>y[2]===i);if(!n.length){mete(V,s);continue}const r=s[0]?.[1].conta,k=n[0][1].conta,q=x.f.tipo!=='extrato'?k:r&&fam(r)===fam(k)&&contaDe(doExt(s),[...V.values()])!==r?r:contaDe(doExt(n),[...W.values()]),y=emConta(n,q);
-        D.push(...y);mete(W,y);mete(V,s);if(q!==crua(x.f,x.m?x.f.h:x.e.h).find(y=>y[2]===i)[1].conta)c[i]=q}
-      const pode=[...x.s,...D].every(y=>base(y[0])!==undefined),usa=pode&&(!x.m||x.n)?D:x.s;if(x.m&&usa!==D)P.nao.push(x.f);
-      if(usa===D){N=W;if(x.m||D.some((y,j)=>y[0]!==x.s[j]?.[0]))troca.set(x.e.id,{...x.e,h:x.m?x.f.h:x.e.h,c:Object.keys(c).length?c:undefined})}else mete(N,usa);for(const y of usa)junta(depois,y)}
+        D.push(...y);mete(W,y);mete(V,s)}
+      x.ok=(!x.m||!!x.n)&&[...x.s,...D].every(y=>base(y[0])!==undefined);x.u=x.ok?D:x.s;if(x.ok)N=W;else{mete(N,x.s);if(x.m)P.nao.push(x.f)}}
+    // o que havia na hora pode ter sumido depois. Se hoje duas contas do mesmo banco mostram os mesmos movimentos nos mesmos dias, elas são uma só. Os dias das pontas ficam de fora, porque podem estar pela metade
+    const mesma=(q,c)=>{let k=0;for(const d of N.values()){const o=d.conta===q&&N.get(c+'.'+d.mes);if(!o)continue;const A=faixas(d),B=faixas(o),P=[...A,...B].flat(),L=x=>x.mov.filter(m=>cobreDia(A,m[0])&&cobreDia(B,m[0])&&!P.includes(m[0])).map(m=>m[0]+'|'+m[1]).sort(),a=L(d);if(a.join()!==L(o).join())return false;k+=a.length}return k>2};
+    const contas=()=>[...new Set([...N.values()].map(d=>d.conta))].sort();for(const q of contas().reverse()){const D=[...N.values()].filter(d=>d.conta===q);if(fam(q)===q||D.some(d=>base(d.id))||EX.some(x=>!x.ok&&x.u.some(y=>y[1].conta===q)))continue;
+      const c=contas().find(c=>c!==q&&fam(c)===fam(q)&&D.every(d=>base(c+'.'+d.mes)!==undefined)&&mesma(q,c));if(c){for(const d of D){N.delete(d.id);mete(N,[[c+'.'+d.mes,{...d,conta:c}]])}for(const x of EX)x.u=x.u.flatMap(y=>emConta([y],y[1].conta===q&&c))}}
+    for(const x of EX){for(const y of x.u)junta(depois,y);if(!x.ok)continue;const h=x.m?x.f.h:x.e.h,c={};for(const[,d,i]of x.u)if(d.conta!==crua(x.f,h).find(y=>y[2]===i)[1].conta)c[i]=d.conta;if(x.m||JSON.stringify(c)!==JSON.stringify(x.e.c||{}))troca.set(x.e.id,{...x.e,h,c:Object.keys(c).length?c:undefined})}
     for(const id of new Set([...velho.keys(),...depois.keys()])){if(base(id)===undefined)continue;const c=atual(id),n=refaz(base(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}}
   if(P.x.length){const D=comMud(P.x).filter(d=>d.mov);for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))P.x.push([d.id,null]);
-    // a resposta dada para uma compra só acompanha a compra quando o dia ou o valor muda
-    const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>[k,d.mes+d.mov[i][2]]):[]),V=I(P.x.map(([id])=>atual(id))),N=I(P.x.map(x=>x[1])),tem=new Set(N.map(x=>x[0])),tinha=new Set(V.map(x=>x[0])),livre=N.filter(x=>!tinha.has(x[0])),T=new Map,usa=JSON.stringify([cfg.cat,cfg.nota,cfg.par]);
-    for(const[k,t]of V)if(!tem.has(k)&&usa.includes(k)){const j=livre.findIndex(x=>x[1]===t);if(j>=0)T.set(k,livre.splice(j,1)[0][0])}
-    if(T.size){const re=(o,f)=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[f(k),v])),um=k=>k[0]==='#'&&T.has(k.slice(1))?'#'+T.get(k.slice(1)):k;P.cfg={cat:re(cfg.cat,um),nota:re(cfg.nota,um),par:re(cfg.par,k=>k.split('>').map(k=>T.get(k)||k).join('>'))}}}
+    const r=segue(P.x,D);if(r)P.cfg=r}
   // negociações. a é quantas iguais há hoje, v quantas a leitura antiga dava e z quantas ficam
   const G=da('negociacao');if(G.some(x=>x.m)){const conta=L=>{const h=new Map;for(const t of L)h.set(chaveN(t),(h.get(chaveN(t))||0)+1);return h},une=q=>conta(G.reduce((A,x)=>uneNeg(A,q(x)),[])),A=conta(NEG.filter(t=>t.length>4)),V=une(x=>x.s),N=une(x=>x.n||x.s),tira=new Map,poe=[];
     for(const k of new Set([...V.keys(),...N.keys()])){const a=A.get(k)||0,v=V.get(k)||0,n=N.get(k)||0,z=a===v?n:Math.max(a,n);if(v===n||a<v)continue;if(z<a)tira.set(k,a-z);for(let i=a;i<z;i++)poe.push(k)}

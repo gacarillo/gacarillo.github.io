@@ -1,6 +1,8 @@
-# Roda os testes a cada envio. Só lê o código e não publica nada
+# Roda os testes quando o app ou eles mudam. Só lê o código e não publica nada
 name: Testes
-on: push
+on:
+  push:
+    paths: ['patrimonio/**', 'testes/**', '.github/workflows/testes.yml']
 permissions:
   contents: read
 jobs:

@@ -56,12 +56,42 @@ test('a escolha de quem corrigiu uma compra acompanha a compra quando o dia muda
   const m=await p.evaluate(()=>{const m=T.MV.find(m=>/LOJA 7$/.test(m.t));return[m.id,T.cfg.cat['#'+m.id],T.cfg.nota['#'+m.id],Object.keys(T.cfg.cat).length]});ok.notEqual(m[0],id);ok.deepEqual(m.slice(1),['casa','Presente',1]);await desfaz(p,k=>k in T.cfg.cat,'#'+id);ok.deepEqual(await p.evaluate(()=>Object.keys(T.cfg.cat)),['#'+id])}));
 
 // um mês que já estava no app antes de ele guardar os arquivos
-const antigo=(M,conta='itau')=>({'pat-dados':A.base({extrato:{[conta+'.2026-11']:{mes:'2026-11',conta,fonte:'extrato',de:'2026-11-01',ate:M.at(-1)[0],mov:M.map(([d,v,t])=>[+d.slice(8),v,t]),em:1}}})});
+const antigo=(M,conta='itau')=>({'pat-dados':A.base({extrato:{[conta+'.2026-11']:{mes:'2026-11',conta,fonte:'extrato',de:M[0][0],ate:M.at(-1)[0],mov:M.map(([d,v,t])=>[+d.slice(8),v,t]),em:1}}})});
+// três corridas com o mesmo nome, e a pessoa respondeu só sobre a terceira
+const CORRIDAS=[['2026-11-05',-20,'UBER TRIP'],['2026-11-09',-25,'PADARIA'],['2026-11-12',-31,'UBER TRIP'],['2026-11-17',-20,'UBER TRIP'],['2026-11-25',-44,'MERCADO'],['2026-11-30',-60,'LIVRARIA']];
+const respostas=p=>p.evaluate(()=>T.MV.filter(m=>T.cfg.nota?.['#'+m.id]||T.cfg.cat?.['#'+m.id]).map(m=>[m.c,T.iso(m.n),m.v,m.t,T.cfg.nota?.['#'+m.id]||'',T.cfg.cat?.['#'+m.id]||'']).sort((a,b)=>a[1]<b[1]?-1:1));
+const responde=(p,L)=>p.evaluate(L=>{const nota={},cat={};for(const[t,i,n,c,q='itau']of L){const m=T.MV.filter(m=>m.t===t&&m.c===q)[i];if(n)nota['#'+m.id]=n;if(c)cat['#'+m.id]=c}T.salvaCfg({nota,cat})},L);
+for(const[nome,troca,di]of[['o dia',["n=data(pega(c,'DTPOSTED').slice(0,8))","n=data(pega(c,'DTPOSTED').slice(0,8))+1"],1],['o valor',VALOR,0]])
+test(`entre compras de mesmo nome, a resposta fica na compra certa quando ${nome} muda`,()=>com([troca],null,async(p,s)=>{
+  await A.envia(p,[['corridas.ofx',A.ofx(CORRIDAS,{de:'2026-11-01',ate:'2026-11-30'})]]);await A.guardaExt(p);await responde(p,[['UBER TRIP',2,'volta do médico','saude'],['LIVRARIA',0,'presente','compras']]);const antes=await respostas(p);ok.deepEqual(antes.map(x=>x[1]),di?['2026-11-18','2026-12-01']:['2026-11-17','2026-11-30']);
+  await versao(p,s,[]);await toca(p,'Corrigir');ok.deepEqual(await respostas(p),[['itau','2026-11-17',-20,'UBER TRIP','volta do médico','saude'],['itau','2026-11-30',-60,'LIVRARIA','presente','compras']]);
+  await p.evaluate(()=>document.querySelector('#aviso button').click());await A.quieto(p);ok.deepEqual(await respostas(p),antes)}));
+
+// a leitura velha com um defeito no nome ou na ordem
+const LIDO='const r=await LE.abre(f,senha,lePdf,hj);', defeito=f=>[LIDO,`${LIDO}if(r.L)for(const o of r.L){${f}}`], porNome=p=>p.evaluate(()=>[T.cfg.cat,T.cfg.nota,T.MV.map(m=>[T.iso(m.n),m.v,m.t,m.cat,m.nota])]);
+test('o que a pessoa disse de um lugar continua valendo quando o nome dele passa a ser lido inteiro',()=>com([defeito('for(const m of o.mov)m.t=m.t.slice(0,8)')],null,async(p,s)=>{
+  await A.envia(p,[['corridas.ofx',A.ofx([...CORRIDAS,['2026-11-26',-9,'LIVRARIA CENTRAL'],['2026-11-27',-7,'PADARIA']],{de:'2026-11-01',ate:'2026-11-30'})]]);await A.guardaExt(p);
+  await p.evaluate(()=>T.salvaCfg({cat:{'uber tri':'viagem',livraria:'educacao',padaria:'lazer'},nota:{'uber tri':'Corridas'}}));const antes=await porNome(p);ok.deepEqual(antes[2].filter(m=>m[3]==='viagem').map(m=>[m[2],m[4]]),Array(3).fill(['UBER TRI','Corridas']));
+  await versao(p,s,[]);await toca(p,'Corrigir');const[cat,nota,M]=await porNome(p);ok.deepEqual(M.filter(m=>m[2]==='UBER TRIP').map(m=>[m[3],m[4]]),Array(3).fill(['viagem','Corridas']));ok.deepEqual(M.filter(m=>/^LIVRARIA/.test(m[2])).map(m=>[m[2],m[3]]),[['LIVRARIA CENTRAL','educacao'],['LIVRARIA','educacao']]);
+  ok.deepEqual(cat,{'uber tri':'viagem',livraria:'educacao',padaria:'lazer','uber trip':'viagem','livraria central':'educacao'});ok.deepEqual(nota,{'uber tri':'Corridas','uber trip':'Corridas'});
+  await p.evaluate(()=>document.querySelector('#aviso button').click());await A.quieto(p);ok.deepEqual(await porNome(p),antes)}));
+// com duas compras possíveis, o app não adivinha
+test('a resposta acompanha a compra quando o dia e o nome mudam juntos, e quando a ordem do extrato vira',async()=>{const L=[...CORRIDAS,['2026-11-20',-12.5,'FARMACIA UM'],['2026-11-20',-12.5,'FARMACIA DOIS']],f=['corridas.ofx',A.ofx(L,{de:'2026-11-01',ate:'2026-11-30'})];
+  for(const d of['for(const m of o.mov){m.n++;m.t=m.t.slice(0,6)}o.de++;o.ate++','o.mov.reverse();for(const m of o.mov)if(m.t==="MERCADO")m.v=-4.4'])await com([defeito(d)],null,async(p,s)=>{await A.envia(p,[f]);await A.guardaExt(p);
+    const i=await p.evaluate(()=>{return[T.MV.find(m=>m.v===-12.5).t,T.MV.find(m=>/^MERC/.test(m.t)).t]});await responde(p,[[i[0],0,'a primeira','saude'],[i[1],0,'para a festa','lazer']]);const antes=await respostas(p);ok.equal(antes.length,2);
+    await versao(p,s,[]);await toca(p,'Corrigir');const R=await respostas(p);ok.deepEqual(R.find(m=>m[4]==='para a festa'),['itau','2026-11-25',-44,'MERCADO','para a festa','lazer']);ok.deepEqual(R.filter(m=>m[4]==='a primeira'),d.includes('reverse')?[['itau','2026-11-20',-12.5,i[0],'a primeira','saude']]:[]);
+    await p.evaluate(()=>document.querySelector('#aviso button').click());await A.quieto(p);ok.deepEqual(await respostas(p),antes)})});
+
 test('se a leitura errada criou uma segunda conta, a correção junta de novo',()=>com([["n=data(pega(c,'DTPOSTED').slice(0,8))","n=data(pega(c,'DTPOSTED').slice(0,8))+1"]],antigo(novembro().slice(0,20)),async(p,s)=>{
   await A.envia(p,[['extrato.ofx',OFX]]);await A.guardaExt(p);ok.deepEqual(await A.meses(p),{'itau.2026-11':20,'itau-2.2026-11':28});const errado=await tudo(p);await versao(p,s,[]);const c=await cartao(p);ok.match(c,/Itaú 2, novembro de 2026 \| antes 28 \| 0 movimentos/);
   await toca(p,'Corrigir');ok.deepEqual(await A.meses(p),{'itau.2026-11':28});ok.deepEqual(await p.evaluate(()=>T.XD[0].mov),novembro().map(([d,v,t])=>[+d.slice(8),v,t]));ok.deepEqual(await p.evaluate(()=>T.REC.map(e=>e.c)),[{0:'itau'}]);
   // a lista mostra a conta certa, apagar a conta leva o extrato junto, e desfazer a correção volta ao que era
   await p.evaluate(()=>T.testa('verArquivos()'));await p.waitForSelector('#dMen[open]');ok.match(await p.textContent('#dMen'),/Itaú, novembro de 2026/);await p.keyboard.press('Escape');await desfaz(p,e=>JSON.stringify([T.XD,T.doAparelho,T.NEG,T.R])===e,errado);ok.equal(await tudo(p),errado)}));
+test('a conta repetida se junta mesmo quando o mês antigo que provava isso já foi coberto, e leva as respostas',()=>{const M=A.deCompras('2026-09-30','2026-12-14'),de=(a,z)=>['extrato '+a+'.ofx',A.ofx(M.filter(m=>m[0]>=a&&m[0]<=z),{de:a,ate:z})];
+  return com([["n=data(pega(c,'DTPOSTED').slice(0,8))","n=data(pega(c,'DTPOSTED').slice(0,8))+1"]],antigo(M.filter(m=>m[0]>='2026-11-06'&&m[0]<='2026-11-27')),async(p,s)=>{
+    for(const f of[de('2026-11-08','2026-12-01'),de('2026-10-01','2026-11-05'),de('2026-09-30','2026-12-14')]){await A.envia(p,[f]);await A.guardaExt(p)}ok.ok((await A.meses(p))['itau-2.2026-11']>20,'o erro criou a segunda conta');
+    const alvo=M.find(m=>m[0]==='2026-11-20');await responde(p,[[alvo[2],0,'da outra conta','mercado','itau-2']]);await versao(p,s,[]);await toca(p,'Corrigir');ok.deepEqual(await p.evaluate(()=>T.XD.flatMap(d=>d.mov.map(m=>[d.conta,d.mes+'-'+String(m[0]).padStart(2,'0'),m[1],m[2]])).sort((a,b)=>a[1]<b[1]?-1:1)),M.map(([d,v,t])=>['itau',d,v,t]));
+    ok.deepEqual(await respostas(p),[['itau',...alvo,'da outra conta','mercado']])})});
 test('uma segunda conta de verdade continua separada quando o app corrige',()=>{const M=novembro().map(([d,v],i)=>[d,A.cent(v*1.7-3),`OUTRA COMPRA ${i+1}`]);return com([VALOR],antigo(novembro()),async(p,s)=>{const antes=await p.evaluate(()=>T.XD[0].mov);
   await A.envia(p,[['outra.ofx',A.ofx(M,{de:'2026-11-01',ate:'2026-11-30'})]]);await A.guardaExt(p);ok.deepEqual(await A.meses(p),{'itau.2026-11':28,'itau-2.2026-11':28});await versao(p,s,[]);await toca(p,'Corrigir');ok.deepEqual(await A.meses(p),{'itau.2026-11':28,'itau-2.2026-11':28});
   ok.deepEqual(await p.evaluate(()=>['itau','itau-2'].map(c=>T.XD.find(d=>d.conta===c).mov)),[antes,M.map(([d,v,t])=>[+d.slice(8),v,t])])})});
