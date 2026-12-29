@@ -1051,8 +1051,9 @@ $('form').addEventListener('submit',async e=>{
   const v=campos(),ed=editando;if(lidaReg)guardaPos(lidaReg.d,lidaReg.itens,true);if(!$('b3').hidden){const c=valor('fCri'),o=valor('fOut');if(c||o||cfg.fora||valor('fFora'))salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:c||0,outros:o||0}})}dlg.close();avisa(novo?'Registro salvo':'Registro corrigido');
   try{await ref.set(doc(r))}catch(x){$('aviso').hidden=true;abre(ed);repoe(v);erro(textoErro(x),'fTotal')}
 });
-$('bApaga').onclick=async()=>{
-  const r=editando,i=R.indexOf(r),p=R[i+1],passa=p&&i>0&&r.aporte;dlg.close();
+$('bApaga').onclick=()=>{const r=editando;dlg.close();apagaReg(r)};
+const apagaReg=async r=>{
+  const i=R.indexOf(r),p=R[i+1],passa=p&&i>0&&r.aporte;
   try{if(passa)await col.doc(p.id).set(doc({...p,aporte:p.aporte+r.aporte,dia:p.dia??r.dia}));await col.doc(r.id).delete();
     avisa(`Registro de ${dmy(r.n)} apagado.${passa?' O aporte passou para o seguinte.':''}`,async()=>{try{await col.doc(r.id).set(doc(r));if(passa)await col.doc(p.id).set(doc(p))}catch(x){falhou(x)}})}catch(x){falhou(x)}
 };
@@ -1075,12 +1076,16 @@ const ipca12=()=>{const M=ipcas(),u=Object.keys(M).sort(),f=u.at(-1),p=[...(cfg.
 // ---------- taxa dos títulos
 // dias úteis entre duas datas, separados pela taxa do CDI de cada trecho
 let SG=new Map;
-const segs=(a,b)=>{const k=a+'_'+b;let r=SG.get(k);if(!r){const T=taxas();r=T.map(t=>[diaria(t[1]),0]);let j=0;for(let n=a;n<b;n++){while(j+1<T.length&&n>=T[j+1][0])j++;if(util(n))r[j][1]++}SG.set(k,r=r.filter(x=>x[1]))}return r};
+// dias úteis acumulados desde 2020, para contar um trecho sem andar dia a dia
+const UA=num('2020-01-01'),UP=[0],UN=[0],ate=n=>{const k=n-UA;if(k>=0){for(let i=UP.length;i<=k;i++)UP.push(UP[i-1]+(util(UA+i-1)?1:0));return UP[k]}for(let i=UN.length;i<=-k;i++)UN.push(UN[i-1]+(util(UA-i)?1:0));return-UN[-k]};
+const segs=(a,b)=>{const k=a+'_'+b;let r=SG.get(k);if(!r){const T=taxas();r=[];for(let j=0;j<T.length;j++){const i=j?Math.max(a,T[j][0]):a,f=j+1<T.length?Math.min(b,T[j+1][0]):b,q=f>i?ate(f)-ate(i):0;if(q)r.push([diaria(T[j][1]),q])}SG.set(k,r)}return r};
 const uteis=(a,b)=>segs(a,b).reduce((k,x)=>k+x[1],0), cresce=(S,p)=>S.reduce((v,[c,n])=>v*(1+c*p)**n,1);
 const acha=(f,alvo,lo,hi)=>{for(let i=0;i<55;i++){const m=(lo+hi)/2;f(m)>alvo?hi=m:lo=m}return(lo+hi)/2};
+// fração do CDI que leva 1 até o alvo, por Newton no logaritmo
+const fracao=(S,alvo)=>{const la=Math.log(alvo);let p=la/soma(S.map(([c,n])=>c*n));for(let i=0;i<6;i++){let f=-la,g=0;for(const[c,n]of S){f+=n*Math.log1p(c*p);g+=n*c/(1+c*p)}p-=f/g}return p};
 // taxa do contrato, pelo preço desde a emissão. p é a fração do CDI e a é a taxa ao ano
 const contrato=(x,d)=>{if(!x.em||!(x.u>0))return{};const em=num(x.em),al=x.u/10**Math.floor(Math.log10(x.u)+1e-9);if(em>=d||al<1||al>6)return{};
-  if(x.x==='CDI e Selic'&&em>=taxas()[0][0]){const p=acha(k=>cresce(segs(em,d),k),al,0,4);return p>.5&&p<3.5?{p}:{}}
+  if(x.x==='CDI e Selic'&&em>=taxas()[0][0]){const p=fracao(segs(em,d),al);return p>.5&&p<3.5?{p}:{}}
   if(x.x==='Prefixado'){const k=uteis(em,d);return k?{a:al**(252/k)-1}:{}}
   if(x.x==='IPCA'&&x.em>='2023-01-01'){const k=uteis(em,d);return k>=20?{r:(al/(1+ipcaDe(em,d)))**(252/k)-1,rc:1}:{}}return{}};
 // Tesouro. A taxa é a que leva o preço da planilha até os pagamentos, pela fórmula oficial. VNA é R$ 1.000 de julho de 2000 corrigidos pelo IPCA, pelos índices 1.614,62 e 7.734,33 do IBGE. PREV é a projeção da Anbima para o mês que ainda não saiu
@@ -1170,7 +1175,11 @@ const diaDa=(I,nome)=>{const m=nome.match(/(\d{4}-\d\d-\d\d)/),f=m&&num(m[1])<=h
   let d=f-1;while(!util(d))d--;return[d,0]};
 // planilhas antigas já guardadas com o dia errado voltam para o dia delas, uma vez só
 const acertaDias=()=>{if(doAparelho.every(p=>p.v))return;const N=new Map(doAparelho.filter(p=>p.v).map(p=>[p.d,p]));for(const p of doAparelho.filter(p=>!p.v)){let d=p.d;try{const[q,k]=diaDa(p.itens,p.d);if(k>3&&q!=null)d=iso(q)}catch{}if(d===p.d||!N.has(d)&&!doAparelho.some(x=>x.d===d))N.set(d,{...p,d,v:1})}
-  doAparelho=[...N.values()].sort((a,b)=>a.d<b.d?-1:1);guarda('pat-b3',doAparelho)};
+  const D=new Set(doAparelho.map(p=>p.d)),k=[...N.keys()].filter(d=>!D.has(d)).length;doAparelho=[...N.values()].sort((a,b)=>a.d<b.d?-1:1);guarda('pat-b3',doAparelho);if(k)setTimeout(()=>avisa(k>1?`${k} planilhas antigas voltaram para o dia certo`:'Uma planilha antiga voltou para o dia certo'),1200)};
+// até 29/12/2026 o app podia registrar como atual o total de uma planilha antiga. Reconhece pelo valor, refeito com a conta daquele dia, e oferece apagar
+let regV=null,regK='';const achaReg=()=>{const k=JSON.stringify([R.map(r=>[r.id,r.n,r.total]),POS.map(p=>p.d),cfg.fora,cfg.custos,MAN,pega('pat-reg-ok',[])]);if(k===regK)return regV;regK=k;regV=null;if(R.length<2)return null;const ok=new Set(pega('pat-reg-ok',[])),f=cfg.fora,X=[0,(f?.cripto||0)+(f?.outros||0)];
+  const bate=(r,p)=>{const T=soma(calcula({d:iso(r.n),itens:p.itens}).map(x=>x.v));return X.some(e=>Math.abs(r.total-T-e)<1)};
+  for(const r of R){if(r.n<num('2026-12-24')||r.n>num('2027-01-31')||ok.has(r.id)||POS.some(q=>num(q.d)===r.n&&bate(r,q)))continue;const p=POS.find(p=>r.n-num(p.d)>5&&p.itens.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u).length>3&&bate(r,p));if(p)return regV={r,p}}return null};
 const resumoB3=(id,I)=>$(id).replaceChildren(...agrupa(I,x=>x.c).map(o=>lin(`${o.n}, ${o.k} ${o.k>1?'linhas':'linha'}`,rs2(o.v))),lin('Soma',rs2(soma(I.map(x=>x.v))),{c:'tot'}));
 const ruimB3=e=>{const c=e?.colunas?.some(c=>c.length>12)&&!e.mov;poe('xP',e?.mov?'Esse é o extrato de Movimentação. Abra o de Posição ou o de Negociação.':c?'É uma planilha, mas não achei a coluna Valor Atualizado. Se for mesmo da B3, copie os nomes das colunas e mande no chat. Vão só os títulos, sem nenhum valor.':'Na Área do Investidor da B3, abra Menu, Extratos e Posição, e baixe em Excel.');$('xC').hidden=!c;$('xC').onclick=async()=>{try{await navigator.clipboard.writeText(e.colunas.join('\n'));avisa('Nomes das colunas copiados')}catch{poe('xP',e.colunas.join('. '))}};$('dRuim').showModal();$('xT').focus()};
 const somaNeg=n=>{const D=n.map(t=>t[0]).sort(),a=D[0],b=D.at(-1);NEG=NEG.filter(t=>t[0]<a||t[0]>b).concat(n);MED=medios(NEG);const ok=guarda('pat-b3-neg',NEG);mostra();
@@ -1222,6 +1231,10 @@ $('fAt').addEventListener('submit',e=>{e.preventDefault();const bo=atv.x.startsW
   const base=td?(d?{d}:null):v==null?null:bo?{q:atv.qt,p:v,...d?{d}:{}}:{v,d},c=tx!=null?{...base,t:tx/100}:base;$('dAt').close();guardaCustos({[atv.k]:c});
   avisa(td?(c?'Data de compra salva':'Data de compra apagada'):!c?'Preço de compra apagado':base?'Preço de compra salvo':'Taxa salva')});
 
+// total que veio de uma planilha antiga, com a saída a um toque
+const cReg=el('div','convite'),hReg=el('h2'),pReg2=el('p');cReg.id='cReg';cReg.hidden=true;
+{const b=el('div','bts'),s=el('button','bt','Apagar'),n=el('button','lk','Está certo');s.type=n.type='button';s.style.margin='0';b.style.alignItems='center';s.onclick=()=>regV&&apagaReg(regV.r);n.onclick=()=>{if(regV)guarda('pat-reg-ok',[...pega('pat-reg-ok',[]),regV.r.id]);mostra()};b.append(s,n);cReg.append(hReg,pReg2,b);$('cFec').before(cReg)}
+ganchos.push(()=>{const x=achaReg();cReg.hidden=!x;if(x){hReg.textContent=`Total errado em ${dmy(x.r.n)}`;pReg2.textContent=`${rs(x.r.total)} veio de uma planilha antiga, de ${dmy(num(x.p.d))}.`}});
 // ---------- imposto de renda sobre o ganho, se tudo saísse no dia da posição. Lei 11.033 de 2004 e Lei 15.588 de 2026
 const ISENTO=/^(lci|lca|lig|lcd|cri|cra)\b/, NOVO5=/^(lci|lca|lig|cri|cra)\b/, aliq=d=>d<=180?.225:d<=360?.2:d<=720?.175:.15, tx=a=>F01.format(a*100)+'%';
 const IOF=[96,93,90,86,83,80,76,73,70,66,63,60,56,53,50,46,43,40,36,33,30,26,23,20,16,13,10,6,3];
