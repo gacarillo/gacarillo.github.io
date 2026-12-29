@@ -99,6 +99,26 @@ test('uma segunda conta de verdade continua separada quando o app corrige',()=>{
 test('duas contas do mesmo banco no mesmo arquivo continuam duas',()=>com([VALOR],null,async(p,s)=>{const certo=A.cent(MOV.reduce((a,m)=>a+m[1],0));await A.envia(p,[['duas.ofx',arquivos()['duas-contas.ofx']]]);await A.guardaExt(p);ok.deepEqual(await A.meses(p),{'itau-2.2026-11':1,'itau.2026-11':10});
   await versao(p,s,[]);await toca(p,'Corrigir');ok.deepEqual(await soma(p),{'itau.2026-11':certo,'itau-2.2026-11':7.77})}));
 
+test('no mesmo arquivo, dois números de conta são duas contas, mesmo sem nada que as separe',()=>com([VALOR],null,async(p,s)=>{const M=novembro(),[a,b]=[[M.slice(0,9),'2026-11-01','2026-11-10'],[M.slice(14,24),'2026-11-15','2026-11-25']].map(([L,de,ate])=>A.ofx(L,{de,ate}).toString()),z='</BANKMSGSRSV1></OFX>',i=b.indexOf('<STMTTRNRS>');
+  await A.envia(p,[['duas.ofx',Buffer.from(a.replace(z,b.slice(i).replace('<ACCTID>12345','<ACCTID>99999')))]]);await A.guardaExt(p);const duas={'itau-2.2026-11':10,'itau.2026-11':9};ok.deepEqual(await A.meses(p),duas);await A.quieto(p);ok.equal(await cartao(p),'');
+  await versao(p,s,[]);ok.match(await cartao(p),/leu de novo/);await toca(p,'Corrigir');ok.deepEqual(await A.meses(p),duas);ok.equal(await cartao(p),'')}));
+
+// a versão antiga abria uma segunda conta quando o arquivo não dizia o período. Os meses vieram dela, sem arquivo guardado
+const SET=A.deCompras('2026-09-01','2026-09-30'), mesDe=(conta,L)=>[conta+'.2026-09',{mes:'2026-09',conta,fonte:'extrato',de:L[0][0],ate:L.at(-1)[0],mov:L.map(([d,v,t])=>[+d.slice(8),v,t]),em:1}], enganada=(...L)=>({'pat-dados':A.base({extrato:Object.fromEntries(L.map(x=>mesDe(...x)))})}), abreSet=async p=>{await A.envia(p,[['nubank.csv',A.csv(SET)]]);await A.guardaExt(p,'nubank');await A.espera(p,()=>T.PL)};
+test('uma segunda conta aberta por engano volta a ser uma só quando o arquivo é aberto de novo',async()=>{
+  // repetida, e depois com os dias divididos entre as duas
+  for(const L of[[['nubank',SET],['nubank-2',SET.slice(4,19)]],[['nubank',[...SET.slice(0,2),...SET.slice(24)]],['nubank-2',SET.slice(2,23)]]])await com([],enganada(...L),async p=>{const antes=await A.meses(p);await abreSet(p);
+    ok.match(await cartao(p),/^Dá para corrigir seus dados \| O app comparou os extratos que você já enviou e viu que a conta de alguns estava errada\. Isto ficaria diferente, sem você enviar nada\. \| /);
+    await toca(p,'Corrigir');ok.deepEqual(await A.meses(p),{'nubank.2026-09':30});ok.deepEqual(await p.evaluate(()=>T.XD[0].mov),SET.map(([d,v,t])=>[+d.slice(8),v,t]));ok.equal(await cartao(p),'');ok.ok(Object.keys(antes).length===2);await A.recarrega(p);await A.quieto(p);ok.equal(await cartao(p),'')})});
+test('quem manda deixar a conta como está, ou desfaz a correção, não é perguntado de novo',async()=>{for(const como of['deixar','desfazer'])await com([],enganada(['nubank',SET],['nubank-2',SET.slice(4,19)]),async(p,s)=>{await abreSet(p);const antes=await tudo(p);
+  if(como==='deixar')await toca(p,'Deixar como está');else{await toca(p,'Corrigir');ok.deepEqual(await A.meses(p),{'nubank.2026-09':30});await desfaz(p,e=>JSON.stringify([T.XD,T.doAparelho,T.NEG,T.R])===e,antes)}
+  const igual=async()=>{await A.quieto(p);ok.equal(await cartao(p),'');ok.equal(await tudo(p),antes)};await igual();await A.recarrega(p);await igual();await versao(p,s,[OUTRA]);await igual()})});
+
+test('quando o erro estava na forma de juntar os arquivos, o app refaz com os originais',async()=>{const JUNTA=['ehCartao(n.conta)?V.filter(m=>LE.parcela(m[2])>1&&!N.some(x=>x[2]===m[2])):[]','[]'],f=(m,k)=>Buffer.from(`date,title,amount\n2026-09-10,LOJA GRANDE - Parcela ${k}/3,100\n`+[3,20,28].map(d=>`2026-${m}-${String(d).padStart(2,'0')},LOJA ${m} ${d},${d}`).join('\n')+'\n');
+  for(const como of['Corrigir','Deixar como está'])await com([JUNTA],null,async(p,s)=>{const set=['Nubank_2026-10-05.csv',f('09',1)];for(const x of[set,['Nubank_2026-11-05.csv',f('10',2)],['Nubank_2026-12-05.csv',f('11',3)],set]){await A.envia(p,[x]);await A.guardaExt(p,'nubank')}
+    const errado=await A.meses(p);ok.equal(errado['nubank-cartao.2026-09'],4,'a versão com defeito perdeu duas parcelas');await A.quieto(p);ok.equal(await cartao(p),'');await versao(p,s,[]);ok.match(await cartao(p),/juntou de novo os arquivos que você já enviou\. .* \| antes 4 \| 6 movimentos/);
+    await toca(p,como);ok.deepEqual(await A.meses(p),{...errado,'nubank-cartao.2026-09':como==='Corrigir'?6:4});await A.recarrega(p);await A.quieto(p);ok.equal(await cartao(p),'')})});
+
 test('backup com os originais corrige também em outro aparelho',()=>com([VALOR],null,async(p,s)=>{
   await A.envia(p,[['extrato.ofx',OFX]]);await A.guardaExt(p);const b=await p.evaluate(()=>claude.backup({tudo:true}));await com([],{'pat-dados':A.base({registros:A.registros(2)})},async(q,t)=>{await q.evaluate(b=>claude.restaura(b),b);await versao(q,t,[]);ok.match(await cartao(q),/Dá para corrigir/);await toca(q,'Corrigir');ok.deepEqual(await soma(q),{'itau.2026-11':-1701});ok.deepEqual(await nomes(q),['extrato.ofx'])});
   // o mesmo backup, no aparelho que já corrigiu e tem outra ficha do mesmo arquivo

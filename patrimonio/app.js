@@ -1498,27 +1498,32 @@ $('simB').onclick=()=>{if(sim.ve){sim.n=cent(simDias()/365.25);sim.ve=null}else 
 $('simX').addEventListener('input',e=>{simX=+e.target.value;const c=cen(),d=simDias();grafSim(simConta(sim.g,simTaxa(sim.g)/100,c,d,TIT[sim.ir][1](d)),c,d)});
 
 // ---------- guardar um extrato lido. Cada conta tem um documento por mês, e um arquivo novo troca os dias que ele cobre
-const emMeses=(o,c)=>{const M=new Map,mete=(m,f)=>{let g=M.get(m);if(!g)M.set(m,g={F:[],L:[]});if(f)g.F.push(f);return g};for(let a=o.de;a<=o.ate;a=fimMes(mesN(a))+1)mete(mesN(a),[dom(a),dom(Math.min(o.ate,fimMes(mesN(a))))]);
+// os dias que um extrato traz inteiros. O último pode ter sido baixado no meio do dia, e sem período escrito o primeiro também pode estar pela metade
+const inteiros=o=>{const[a,z]=o.certo||[o.de,o.ate];return[a+!!o.certo,z-1]};
+const emMeses=(o,c)=>{const M=new Map,[x,y]=inteiros(o),mete=(m,f)=>{let g=M.get(m);if(!g)M.set(m,g={F:[],L:[]});if(f)g.F.push(f);return g};for(let a=o.de;a<=o.ate;a=fimMes(mesN(a))+1)mete(mesN(a),[dom(a),dom(Math.min(o.ate,fimMes(mesN(a))))]);
   // a parcela antiga entra sozinha no dia dela
   for(const m of o.mov)mete(mesN(m.n),m.n<o.de?[dom(m.n),dom(m.n)]:null).L.push(m);
-  return[...M].sort((x,y)=>x[0]<y[0]?-1:1).map(([mes,{F,L}])=>{const i=iniMes(mes),S=costura(F);return{mes,conta:c,fonte:'extrato',de:iso(i+S[0][0]-1),ate:iso(i+S.at(-1)[1]-1),mov:L.sort((x,y)=>x.n-y.n).map(m=>{const r=[m.n-i+1,m.v,m.t];if(m.o||m.k)r.push(m.o||'');if(m.k)r.push(m.k);return r}),...S.length>1?{tr:S}:{},...o.certo?{certo:o.certo.map(n=>n-i+1)}:{}}})};
+  return[...M].sort((x,y)=>x[0]<y[0]?-1:1).map(([mes,{F,L}])=>{const i=iniMes(mes),S=costura(F);return{mes,conta:c,fonte:'extrato',de:iso(i+S[0][0]-1),ate:iso(i+S.at(-1)[1]-1),mov:L.sort((x,y)=>x.n-y.n).map(m=>{const r=[m.n-i+1,m.v,m.t];if(m.o||m.k)r.push(m.o||'');if(m.k)r.push(m.k);return r}),...S.length>1?{tr:S}:{},...o.certo?{certo:o.certo.map(n=>n-i+1)}:{},...x<=y&&x<=fimMes(mes)&&y>=i?{ok:[[Math.max(x-i+1,1),Math.min(y,fimMes(mes))-i+1]]}:{}}})};
 // o que A tem a mais que B, contando os repetidos. Parcelas de números diferentes são lançamentos diferentes, mesmo com o mesmo dia e valor
 const chaveM=m=>m[1]+'|'+LE.parcela(m[2]), aMais=(A,B)=>{const c=B.map(chaveM);return A.filter(m=>{const j=c.indexOf(chaveM(m));if(j<0)return true;c.splice(j,1);return false})};
-// junta o mês novo com o que já havia. Nos dias dos dois vale o novo. No dia em que um termina e o outro começa, cada um pode ter só uma parte, então os dois se somam. Nos dias que o novo não garante, fica o que havia e entra só o que faltava
-const misturaMes=(v,n)=>{const{tr,furo,certo,...r}=n;if(!v?.mov)return{...r,...tr?{tr}:{}};const i=iniMes(n.mes),A=faixas(n),B=faixas(v),F=costura([...A,...B]),borda=new Set([...A,...B,certo||[]].flat()),igual=JSON.stringify(A)===JSON.stringify(B),pega=(d,k)=>d.mov.filter(m=>m[0]===k),mov=[];
-  for(let k=F[0][0];k<=F.at(-1)[1];k++){const N=pega(n,k),V=pega(v,k),dN=cobreDia(A,k),dV=cobreDia(B,k);if(!dN||!dV)mov.push(...dN?N:V);else if(certo&&(k<certo[0]||k>certo[1]))mov.push(...V,...aMais(N,V));else mov.push(...N,...borda.has(k)&&(!igual||!aMais(N,V).length)?aMais(V,N):[])}
+// junta o mês novo com o que já havia. Nos dias dos dois vale o novo. No dia em que um termina e o outro começa, cada um pode ter só uma parte, então os dois se somam. Nos dias que o novo não garante, fica o que havia e entra só o que faltava. A fatura do mês da compra só traz a primeira parcela, então as outras, que vieram nas faturas seguintes, ficam
+const misturaMes=(v,n)=>{const{tr,furo,certo,ok,...r}=n,K=costura([...v?.ok||[],...ok||[]]);if(K.length)r.ok=K;if(!v?.mov)return{...r,...tr?{tr}:{}};const i=iniMes(n.mes),A=faixas(n),B=faixas(v),F=costura([...A,...B]),borda=new Set([...A,...B,certo||[]].flat()),igual=JSON.stringify(A)===JSON.stringify(B),pega=(d,k)=>d.mov.filter(m=>m[0]===k),mov=[];
+  for(let k=F[0][0];k<=F.at(-1)[1];k++){const N=pega(n,k),V=pega(v,k),dN=cobreDia(A,k),dV=cobreDia(B,k);if(!dN||!dV)mov.push(...dN?N:V);else if(certo&&(k<certo[0]||k>certo[1]))mov.push(...V,...aMais(N,V));else mov.push(...N,...borda.has(k)&&(!igual||!aMais(N,V).length)?aMais(V,N):ehCartao(n.conta)?V.filter(m=>LE.parcela(m[2])>1&&!N.some(x=>x[2]===m[2])):[])}
   // dias sem extrato no meio do mês ficam anotados, para não contarem como dias sem gasto
   return{...r,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
 const vizinhas=(o,base)=>{const b=(o.banco||'conta')+(o.cartao?'-cartao':'');return{b,T:[...new Set(base.filter(d=>d.mov).map(d=>d.conta))].filter(c=>c===b||c.startsWith(b+'-')&&/^\d+$/.test(c.slice(b.length+1))).sort()}};
 const contaNova=(o,base)=>{const{b,T}=vizinhas(o,base);if(!T.includes(b))return b;let k=2;while(T.includes(b+'-'+k))k++;return b+'-'+k};
-// extrato do mesmo banco é da mesma conta, a não ser que nos dias em comum os movimentos sejam outros. Só servem de prova os dias que os dois garantem, e só se a conta tem algum movimento neles, porque um mês antigo pode ter um buraco sem marca.
-// compara o valor e também o texto, porque quem reenvia um arquivo depois de um erro de leitura traz os mesmos textos com outros valores
-const contaDe=(o,base=XD)=>{const{b,T}=vizinhas(o,base),[a,z]=o.certo||[o.de,o.ate],casa=(A,B)=>{const M=new Map,O=[];for(const x of A)M.set(x,(M.get(x)||0)+1);for(const x of B)if(M.get(x)>0){M.set(x,M.get(x)-1);O.push(x)}return O};
-  const outra=c=>{const A=[],B=[];for(const d of base){if(d.conta!==c||!d.mov?.length)continue;const i=iniMes(d.mes),D=d.mov.map(m=>i+m[0]-1),p=Math.max(a,Math.min(...D)),q=Math.min(z,Math.max(...D)),F=faixas(d),mete=(L,n,v,t)=>{if(n>=p&&n<=q)L.push({v:n+'|'+v,t:n+'|'+limpa(t||''),d:n>p&&n<q})};d.mov.forEach((m,j)=>mete(A,D[j],m[1],m[2]));for(const m of o.mov)if(mesN(m.n)===d.mes&&cobreDia(F,dom(m.n)))mete(B,m.n,m.v,m.t)}
-    const n=Math.max(A.filter(x=>x.d).length,B.filter(x=>x.d).length);if(!A.length||n<3||casa(A.map(x=>x.v),B.map(x=>x.v)).length>=Math.max(1,.3*Math.min(A.length,B.length)))return false;const t=casa(A.map(x=>x.t),B.map(x=>x.t));return t.length<.6*n||new Set(t.map(x=>x.split('|')[1])).size<3};
-  const S=T.filter(c=>!outra(c));if(!S.length)return contaNova(o,base);
-  // mais de uma pode ser. Fica a que tem mais nomes iguais aos deste extrato
-  if(S.length>1){const t=new Set(o.mov.map(m=>limpa(m.t))),N=new Map(S.map(c=>[c,new Set(base.filter(d=>d.conta===c&&d.mov).flatMap(d=>d.mov.map(m=>limpa(m[2]||''))).filter(x=>t.has(x))).size]));S.sort((x,y)=>N.get(y)-N.get(x))}return S[0]};
+// um monte de movimentos, pronto para comparar com outro. Centavos de rendimento batem por acaso, e a parcela de uma compra antiga fica no dia da compra sem estar na fatura dele, então não provam nada
+const monte=(M,ok)=>({ok,L:M.filter(m=>Math.abs(m.v)>=1&&LE.parcela(m.t)<2)}), monteDe=D=>{const M=[],ok=[];for(const d of D){const i=iniMes(d.mes)-1;for(const m of d.mov)M.push({n:i+m[0],v:m[1],t:m[2]});for(const[a,z]of d.ok||[])ok.push([i+a,i+z])}return monte(M,ok)};
+const pares=(A,B,f)=>{const M=new Map,P=[];for(const m of A){const k=f(m);M.has(k)?M.get(k).push(m):M.set(k,[m])}const R=B.filter(m=>{const q=M.get(f(m));if(!q?.length)return true;P.push(q.pop());return false});return[P,[...M.values()].flat(),R]};
+// o que um monte diz do outro. b são os movimentos que batem no dia e no valor, e x os que um tem e o outro não, num dia que o outro traz inteiro. Quem reenvia um arquivo que foi lido errado traz os mesmos textos com outros valores, e isso também bate
+const prova=(A,B)=>{const t=m=>limpa(m.t||''),[P,a,b]=pares(A.L,B.L,m=>m.n+'|'+m.v),[Q,c,d]=pares(a,b,m=>m.n+'|'+t(m)),z=new Set(Q.map(t)).size>2,falta=(X,L)=>L.filter(m=>X.ok.some(f=>m.n>=f[0]&&m.n<=f[1])).length;
+  return{b:P.length+(z?Q.length:0),x:Math.max(falta(B,z?c:a),falta(A,z?d:b))}};
+// é da mesma conta quando o que bate pesa pelo menos tanto quanto o que falta. Com muitos movimentos basta perto de um terço, porque o mesmo banco pode contar o dia de um jeito em cada tipo de arquivo
+const pesa=({b,x})=>b-(x<2?x:3+.3*x), combina=p=>pesa(p)>=0;
+const contaDe=(o,base=XD,fora=[])=>{const T=vizinhas(o,base).T.filter(c=>!fora.includes(c)),O=monte(o.mov,[inteiros(o)]),N=o.mov.map(m=>m.n),p=mesN(Math.min(o.de,...N)),q=mesN(Math.max(o.ate,...N)),S=T.map(c=>({c,...prova(monteDe(base.filter(d=>d.mov&&d.conta===c&&d.mes>=p&&d.mes<=q)),O)})).filter(combina);if(!S.length)return contaNova(o,base);
+  // mais de uma pode ser. Fica a que mais bate, e depois a que tem mais nomes iguais aos deste extrato
+  if(S.length>1){const t=new Set(o.mov.map(m=>limpa(m.t)));for(const s of S)s.k=new Set(base.filter(d=>d.conta===s.c&&d.mov).flatMap(d=>d.mov.map(m=>limpa(m[2]||''))).filter(x=>t.has(x))).size;S.sort((x,y)=>pesa(y)-pesa(x)||y.k-x.k)}return S[0].c};
 // um mês que só tinha totais dá lugar ao extrato que vem do começo do mês, sem falhar nenhum dia, até onde ele ia
 const substitui=(x,d)=>{if(x.mes!==d.mes||ehCartao(x.conta)||d.fonte==='nubank'&&bancoDa(x.conta)!=='nubank')return false;const[a,z]=faixas(x)[0];return a<=5&&iniMes(d.mes)+z-1>=num(d.ate)};
 // lista do que muda na gaveta de extratos. Vazio quer dizer apagar
@@ -1553,10 +1558,11 @@ const leUm=async(t,senha)=>{t.e=null;t.R=null;t.pg=null;try{t.f=await naMao(t.f)
     if(r.json||r.texto){const o=r.json||await leTexto(r.texto);if(o?.app==='patrimonio'&&o.tipo==='extratos'){t.fim=()=>juntaPacote(o,t.f);return}if(o?.app==='patrimonio'){t.fim=()=>restauraBackup(t.f);return}throw Error('formato')}
     poeL(t,r.L)}
   catch(x){const c=x?.message;t.e=PORQUE[c]?c:'formato';if(c==='colunas'&&x.R?.length)t.R=x.R}};
-// cada extrato aberto conta para os seguintes, porque dois do mesmo banco abertos juntos podem ser de contas diferentes
+// cada extrato aberto conta para os seguintes, porque dois do mesmo banco abertos juntos podem ser de contas diferentes. No mesmo arquivo, dois números de conta são duas contas
+const outroNum=(a,b)=>!!a&&!!b&&a!==b;
 const juntos=()=>{const J=LT.flatMap(t=>t.L||[]).filter(j=>j.conta);return J.length?comMud(mudancas(J)):XD};
-const contaJ=o=>{const c=contaDe(o,juntos()),n=o.ofx?.conta;return n&&LT.some(t=>t.L?.some(j=>j.conta===c&&j.o.ofx?.conta&&j.o.ofx.conta!==n))?contaNova(o,juntos()):c};
-const poeL=(t,L)=>{t.L=[];for(const o of L)t.L.push({o,auto:o.banco||null,conta:o.banco?contaJ(o):null})};
+const contaJ=(o,t)=>contaDe(o,juntos(),t.L.filter(j=>j.o!==o&&j.conta&&outroNum(j.o.ofx?.conta,o.ofx?.conta)).map(j=>j.conta));
+const poeL=(t,L)=>{t.L=[];for(const o of L)t.L.push({o,auto:o.banco||null,conta:o.banco?contaJ(o,t):null})};
 const porCol=(R,nome,hj)=>{const P=cfg.col?.[assina(R)],L=P&&LE.comColunas(R,P,nome,hj);if(L)for(const o of L)o.linhas=R;return L||null};
 // o mesmo arquivo do mesmo banco vem sempre com as mesmas colunas, então a resposta da pessoa vale para os próximos
 const assina=R=>{const r=R.find(r=>r.filter(c=>LE.texto(c)).length>2)||[];return r.length+'|'+r.map(c=>/\d/.test(LE.texto(c))?'':LE.chave(c)).join('|').slice(0,160)};
@@ -1568,7 +1574,7 @@ const mostraLei=()=>{const lendo=LT.some(t=>!t.L&&!t.e&&!t.b3),J=LT.flatMap(t=>t
   const G=new Map;for(const j of J){const c=j.conta||Symbol();(G.get(c)||G.set(c,[]).get(c)).push(j)}
   for(const[c,A]of G){const os=A.map(a=>a.o),S=os.map(statusDe),r=S.find(s=>s[0]==='ale')||(S.every(s=>s[0]==='bom')?S[0]:S.find(s=>s[0]==='info')),a=Math.min(...os.map(o=>o.de)),b=Math.max(...os.map(o=>o.ate)),n=soma(os.map(o=>o.mov.length)),d=el('div','leL'),nm=typeof c==='string';
     d.append(nm?seloB(c):selo('info'),par(nm?nomeBanco(c):'De qual banco é?',`${perTx(a,b)}, ${n} ${n>1?'movimentos':'movimento'}`),selo(r[0]));d.lastChild.title=r[1];const w=el('p','leS '+r[0],r[1]);d.append(w);
-    if(!nm){const s=el('select'),z=new Option('Escolha','');s.append(z,...BANCOS.slice(0,17).map(b=>new Option(b[1],b[0])),new Option('Outro banco','outro'));s.setAttribute('aria-label','Banco deste extrato');const poeB=v=>{for(const j of A){j.o.banco=v;j.conta=contaJ(j.o)}mostraLei()},f=el('form','leP'),i=el('input'),cx=el('span','cx');f.hidden=true;i.placeholder='Nome do banco';i.setAttribute('aria-label','Nome do banco');i.autocomplete='off';i.maxLength=24;cx.append(i);f.append(cx,el('button','bt','Pronto'));
+    if(!nm){const s=el('select'),z=new Option('Escolha','');s.append(z,...BANCOS.slice(0,17).map(b=>new Option(b[1],b[0])),new Option('Outro banco','outro'));s.setAttribute('aria-label','Banco deste extrato');const poeB=v=>{for(const j of A){j.o.banco=v;j.conta=contaJ(j.o,LT.find(t=>t.L?.includes(j)))}mostraLei()},f=el('form','leP'),i=el('input'),cx=el('span','cx');f.hidden=true;i.placeholder='Nome do banco';i.setAttribute('aria-label','Nome do banco');i.autocomplete='off';i.maxLength=24;cx.append(i);f.append(cx,el('button','bt','Pronto'));
       // o banco que a pessoa escreve vira uma conta com nome próprio, sem traço para não se confundir com cartão ou segunda conta
       f.onsubmit=e=>{e.preventDefault();const n=i.value.trim(),c=bancoEm(limpa(n))||limpa(n).replace(/[^a-z0-9]/g,'').slice(0,20);if(!c)return i.focus();if(!BANCOS.some(b=>b[0]===c))salvaCfg({bancos:{...cfg.bancos,[c]:n}});poeB(c)};
       s.onchange=()=>{f.hidden=s.value!=='outro';if(s.value==='outro')i.focus();else if(s.value)poeB(s.value)};d.append(s,f)}
@@ -1813,7 +1819,7 @@ maisAjustes.push(()=>['Backup','cola','Colar backup','O mesmo, com o texto copia
 // REC é a receita dos dados, com os arquivos na ordem em que entraram. Fica junto dos dados, então acompanha cópias e backups. h diz qual leitura entrou, fora o que a pessoa apagou, c a conta de cada extrato quando não é a que está na ficha, d o dia da carteira e reg o total registrado com ela
 let REC=pega('pat-arqs',[]), nArq=0, nCop=0, PL=null; // PL é a correção que o app oferece
 const TETO=2e7, poeRec=L=>{REC=L;return guarda('pat-arqs',L)}, marcaDe=o=>AQ.resumo(JSON.stringify(o)), deExtrato=f=>f.tipo==='extrato'||f.tipo==='pacote', fichas=async()=>new Map((await AQ.lista()).map(f=>[f.id,f]));
-const contaG=async()=>{nArq=await AQ?.quantos().catch(()=>0)||0;nCop=await claude.copias?.quantas().catch(()=>0)||0;if(PL)await reve()};
+const contaG=async()=>{nArq=await AQ?.quantos().catch(()=>0)||0;nCop=await claude.copias?.quantas().catch(()=>0)||0;if(PL)await reve()}, confere=async p=>{const d=await p;folga().then(reve);return d};
 const docsDe=(o,c,i)=>emMeses(o,c).map(d=>[c+'.'+d.mes,d,i]);
 // as leituras de antes de h. Ficam as 3 últimas e a que está nos dados
 const lembra=(a,h)=>{if(!a?.h)return{};const u=REC.find(e=>e.id===a.id)?.h,L=Object.entries({...a.ant,[a.h]:a.sai}).filter(([k])=>k!==h);return Object.fromEntries(L.filter(([k],i)=>k===u||i>=L.length-3))};
@@ -1829,8 +1835,8 @@ if(AQ)arq={
         await AQ.guarda({nome:f.name,mod:f.lastModified,em:Date.now(),lido,h,ant:lembra(a,h),...p,dia:p.dia??hoje()},b);V.push([id,a]);if(!poeRec([...REC.filter(x=>x.id!==id&&(!d||x.d!==d)),{id,h,...d?{d}:{},...reg?{reg}:{}}]))throw 0}catch{falta++}
       fim=REC;await contaG()})();
     await comPrazo(vai);return desfazArq(async()=>{await vai;for(const[id,a]of V)await(a?AQ.poe(a):AQ.tira(id));poeRec(REC===fim?antes:REC.filter(x=>!V.some(v=>v[0]===x.id)))},{falta})},
-  extratos:async T=>{try{return await arq.guarda(await Promise.all(T.filter(t=>t.L).map(async t=>[t.f,{tipo:'extrato',dia:t.hj,sai:t.L.flatMap((j,i)=>docsDe(j.o,j.conta,i)),resp:t.L.map(({o,auto,conta})=>({conta,auto,ok:o.conf?.ok?1:0,...o.disse?{lado:ladoDe(o)}:{}})),...t.pg?{pg:await aperta(t.pg)}:{}}])))}catch{return desfazArq(async()=>{},{falta:1})}},
-  pacote:(f,N)=>arq.guarda([[f,{tipo:'pacote',sai:N.map(([id,d])=>[id,d,d.conta])}]]),
+  extratos:async T=>{try{return await confere(arq.guarda(await Promise.all(T.filter(t=>t.L).map(async t=>[t.f,{tipo:'extrato',dia:t.hj,sai:t.L.flatMap((j,i)=>docsDe(j.o,j.conta,i)),resp:t.L.map(({o,auto,conta})=>({conta,auto,ok:o.conf?.ok?1:0,...o.ofx?.conta?{num:o.ofx.conta}:{},...o.disse?{lado:ladoDe(o)}:{}})),...t.pg?{pg:await aperta(t.pg)}:{}}]))))}catch{return desfazArq(async()=>{},{falta:1})}},
+  pacote:(f,N)=>confere(arq.guarda([[f,{tipo:'pacote',sai:N.map(([id,d])=>[id,d,d.conta])}]])),
   // quando os dados saem do app, o arquivo continua guardado para poder ser lido de novo. Quem quiser apaga em Ajustes
   tiraPos:async d=>{const antes=REC,L=REC.filter(x=>x.d!==d),n=REC.length-L.length;if(n)poeRec(L);return desfazArq(async()=>{if(n)poeRec(antes)},{n})},
   tiraConta:async c=>{const antes=REC;let n=0;const vai=(async()=>{const F=await fichas(),L=[];for(const e of REC){const f=F.get(e.id),s=f&&deExtrato(f)?leitura(f,e)||[]:[],k=[...new Set(s.filter(x=>x[1].conta===c).map(x=>x[2]))];if(k.length)n++;if(!k.length||s.some(x=>!k.includes(x[2])))L.push(k.length?{...e,fora:[...e.fora||[],...k]}:e)}if(n)poeRec(L)})();
@@ -1844,16 +1850,32 @@ const relida=async f=>{const F=await arquivoDe(f),hj=f.dia;
   const pg=f.pg&&await solta(f.pg),L=(await leExt(F,null,pg?async()=>pg.shift():undefined,hj)).L,sai=[],resp=[];if(!L?.some(o=>o.mov.length))return null;if(L.length!==f.resp.length)return{outro:1};
   for(const[i,o]of L.entries()){const r=f.resp[i],Q=[...r.lado||[]];if(r.ok&&!o.conf?.ok)return null;
     if(o.semSinal&&!o.conf?.ok)for(const m of o.mov)if(m.u){let k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t&&Math.abs(x[1])===Math.abs(m.v));if(k<0)k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t);if(k<0)return{outro:1};m.v=Math.sign(Q.splice(k,1)[0][1])*Math.abs(m.v)}
-    const igual=(!r.auto||!o.banco||r.auto===o.banco)&&!!o.cartao===ehCartao(r.conta),conta=igual?r.conta:(r.auto&&o.banco||bancoDa(r.conta))+(o.cartao?'-cartao':''),U=ladoDe(o);sai.push(...docsDe(o,conta,i));resp.push({conta,auto:r.auto&&(o.banco||r.auto),ok:o.conf?.ok?1:0,...r.lado?{lado:U.length?U:r.lado}:{}})}
+    const igual=(!r.auto||!o.banco||r.auto===o.banco)&&!!o.cartao===ehCartao(r.conta),conta=igual?r.conta:(r.auto&&o.banco||bancoDa(r.conta))+(o.cartao?'-cartao':''),U=ladoDe(o);sai.push(...docsDe(o,conta,i));resp.push({conta,auto:r.auto&&(o.banco||r.auto),ok:o.conf?.ok?1:0,...o.ofx?.conta?{num:o.ofx.conta}:{},...r.lado?{lado:U.length?U:r.lado}:{}})}
   return{sai,resp}};
 const refaz=(b,L)=>L.reduce((v,d)=>misturaMes(v,d),b), igualM=(a,b)=>{const k=d=>d?JSON.stringify([costura(faixas(d)),d.mov.map(m=>JSON.stringify(m)).sort()]):'';return k(a)===k(b)};
+// tudo que está em algum dos arquivos L, contando cada movimento quantas vezes ele aparece no que mais repete
+const uniao=L=>({mes:L[0].mes,de:L[0].de,ate:L[0].ate,tr:costura(L.flatMap(faixas)),mov:L.reduce((T,d)=>{const J=T.map(m=>JSON.stringify(m));return T.concat(d.mov.filter(m=>{const j=J.indexOf(JSON.stringify(m));if(j<0)return true;J.splice(j,1);return false}))},[])});
 // o que o mês c tem além do que veio em V
 const alem=(c,V)=>{const J=V.mov.map(m=>JSON.stringify(m)),mov=c.mov.filter(m=>{const j=J.indexOf(JSON.stringify(m));if(j<0)return true;J.splice(j,1);return false}),D=new Set,anda=(F,f)=>{for(const[a,z]of F)for(let k=a;k<=z;k++)f(k)};
   anda(faixas(c),k=>D.add(k));anda(faixas(V),k=>D.delete(k));for(const m of mov)D.add(m[0]);if(!D.size)return null;const F=costura([...D].map(k=>[k,k])),i=iniMes(c.mes);return{mes:c.mes,conta:c.conta,fonte:c.fonte,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
-// os meses de um extrato de volta ao formato em que ele foi lido, para o app poder escolher a conta outra vez
-const doExt=L=>{const dia=(d,k)=>iniMes(d.mes)+k-1,c=L[0][1].conta,q=L.find(x=>x[1].certo)?.[1],[de,ate]=costura(L.flatMap(([,d])=>faixas(d).map(f=>f.map(k=>dia(d,k))))).at(-1);return{banco:bancoDa(c),cartao:ehCartao(c),de,ate,...q?{certo:q.certo.map(k=>dia(q,k))}:{},mov:L.flatMap(([,d])=>d.mov.map(m=>({n:dia(d,m[0]),v:m[1],t:m[2]})))}};
 // itau, itau-2 e itau-3 são a mesma família
 const fam=c=>c.replace(/-\d+$/,'');
+// de que conta é cada extrato, olhando de uma vez todos os do mesmo banco, porque a prova pode ter chegado depois. U são os montes, com a conta de hoje em c. Os fixos não mudam, e os que vieram sem arquivo, marcados com sem, só trocam de conta com prova
+const deQuem=(U,b)=>{const P=U.map(()=>[]),ordem=(a,b)=>a.length-b.length||(a<b?-1:a>b?1:0),peso=(g,c)=>soma(g.M.filter(i=>!c||U[i].c===c).map(i=>U[i].L.length+1)),deHoje=g=>[...new Set(g.M.map(i=>U[i].c).filter(Boolean))].sort(ordem);let G=U.map((u,i)=>({M:[i],fixo:u.fixo?u.c:null,sem:u.sem}));
+  U.forEach((u,i)=>{for(let j=0;j<i;j++){const w=U[j],s=u.sem&&w.sem,p=u.a>w.z||w.a>u.z?{b:0,x:0}:prova(s?{...u,ok:u.vao}:u,s?{...w,ok:w.vao}:w),v=u.x&&u.x===w.x&&outroNum(u.num,w.num)?-9:pesa(p)+(u.num&&u.num===w.num?1:0);if(p.b||p.x||v)P[i][j]=P[j][i]={b:p.b,v}}});
+  // v é a soma do que um grupo prova do outro
+  const entre=(A,B)=>{let v=0,b=0;for(const i of A.M)for(const j of B.M)if(P[i][j]){v+=P[i][j].v;b+=P[i][j].b}return{v,b}}, une=(A,B)=>{A.M.push(...B.M);A.fixo||=B.fixo;A.sem&&=B.sem;G=G.filter(g=>g!==B)};
+  // primeiro se juntam os que batem, do par mais forte para o mais fraco
+  const Q=[];P.forEach((L,i)=>L.forEach((p,j)=>{if(j<i&&p.v>0)Q.push([p.v,i,j])}));for(const[,i,j]of Q.sort((x,y)=>y[0]-x[0])){const A=G.find(g=>g.M.includes(i)),B=G.find(g=>g.M.includes(j));if(A!==B&&!(A.fixo&&B.fixo&&A.fixo!==B.fixo)&&entre(A,B).v>0)une(A,B)}
+  // depois cada grupo vai para uma conta. Quem já tem conta passa na frente, e depois o que já não cabe em mais delas, e ele fica na que mais bate, na de hoje ou na que tem mais nomes iguais. Conta nova, só quando ele contradiz todas
+  const nomes=g=>new Set(g.M.flatMap(i=>[...U[i].nomes])), iguais=(A,B)=>{const n=nomes(A);return[...nomes(B)].filter(t=>n.has(t)).length}, C=[], cabe=g=>C.map(h=>({h,...entre(h,g)})).filter(x=>g.fixo?x.h.c===g.fixo:x.v>=0&&(!g.sem||peso(x.h,g.c)>0||x.v>0&&x.b>2));
+  for(const g of G)g.c=g.fixo||deHoje(g).sort((x,y)=>peso(g,y)-peso(g,x))[0];
+  for(const F=[...G];F.length;){const n=new Map(F.map(g=>[g,C.length-cabe(g).length]));F.sort((x,y)=>!!y.fixo-!!x.fixo||!!y.c-!!x.c||n.get(y)-n.get(x)||peso(y)-peso(x));const g=F.shift(),h=cabe(g).map(x=>({...x,k:iguais(x.h,g)})).sort((x,y)=>y.v-x.v||peso(y.h,g.c)-peso(x.h,g.c)||y.k-x.k||ordem(x.h.c,y.h.c))[0]?.h;
+    if(h){une(h,g);continue}let k=1,c=b;while(C.some(h=>h.c===c)||F.some(f=>f.c===c))c=b+'-'+ ++k;if(!g.c||C.some(h=>h.c===g.c))g.c=c;C.push(g)}
+  for(const g of C)if(!g.fixo)g.c=deHoje(g).find(c=>ordem(c,g.c)<0&&!C.some(h=>h.c===c))||g.c;
+  // só vale mudar se explica melhor os arquivos do que hoje, ou igual com menos contas
+  const R=U.map((u,i)=>C.find(g=>g.M.includes(i)).c),vale=q=>{let v=0;for(let i=0;i<U.length;i++)for(let j=0;j<i;j++)if(P[i][j]&&q[i]===q[j])v+=P[i][j].v;return v},hoje=U.map(u=>u.c),m=vale(R)-vale(hoje);
+  return hoje.every(Boolean)&&(m<0||!m&&new Set(R).size>=new Set(hoje).size)?hoje:R};
 // o que a pessoa respondeu acompanha a compra e o nome quando a leitura nova muda o dia, o valor, o nome ou a conta. x são os meses que mudam e D todos os meses como vão ficar
 const segue=(x,D)=>{const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>({k,c:d.conta,m:d.mes,n:iniMes(d.mes)+d.mov[i][0],v:d.mov[i][1],t:d.mov[i][2]})):[]), nome=o=>chaveQuem(quemDe(o.t)), dito=q=>!!q&&(cfg.cat?.[q]!=null||cfg.nota?.[q]!=null), usa=JSON.stringify([cfg.cat,cfg.nota,cfg.par]);
   const V=I(x.map(([id])=>XD.find(d=>d.id===id))).sort((a,b)=>a.n-b.n),G=I(D),K=new Map(G.map(o=>[o.k,o])),tinha=new Set(V.map(o=>o.k)),tem=new Set(I(x.map(y=>y[1])).map(o=>o.k)),contas=new Set(G.map(o=>o.c)),T=new Map,foi=new Set;
@@ -1871,22 +1893,32 @@ const segue=(x,D)=>{const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>({k,c:d.c
 // monta tudo que muda quando a leitura de hoje entra no lugar da que está nos dados. F são as fichas. m marca o que mudou e a pessoa ainda não recusou, s é a leitura que está nos dados e n a de hoje
 const remendo=F=>{const P={x:[],r:[],nao:[],diz:[],rec:REC},troca=new Map,marca=f=>f.outro?'outro':f.h,T=REC.filter(e=>F.has(e.id)).map(e=>{const f=F.get(e.id),s=leitura(f,e),m=(!!f.outro||f.h!==e.h)&&f.recusa!==marca(f);return{e,f,s,m,n:m&&s&&!f.outro?leitura(f,{...e,h:f.h,c:null}):null}}),E=T.filter(x=>x.s),da=t=>E.filter(x=>x.f.tipo===t), certa=(x,p)=>troca.set(x.e.id,{...x.e,h:x.f.h,...p});
   P.vistos=T.filter(x=>x.m).map(x=>[x.e.id,marca(x.f)]);for(const x of T)if(x.m&&!x.s)P.nao.push(x.f);
-  // extratos. Tirando do mês o que os arquivos puseram, sobra o que veio por outro caminho. Se a leitura antiga, posta de volta, não der o que está guardado, o app não mexe
+  // extratos. Tirando do mês o que os arquivos puseram, sobra o que veio por outro caminho
   const EX=E.filter(x=>deExtrato(x.f)),junta=(V,[id,d])=>V.has(id)?V.get(id).push(d):V.set(id,[d]),atual=id=>XD.find(d=>d.id===id)||null,velho=new Map,depois=new Map,B=new Map;for(const x of EX)for(const y of x.s)junta(velho,y);
-  const base=id=>{if(!B.has(id)){const c=atual(id),L=velho.get(id),b=L&&c?alem(c,refaz(null,L)):c;B.set(id,L&&!(c&&igualM(refaz(b,L),c))?undefined:b)}return B.get(id)};
-  if(EX.some(x=>x.m)){
-    // a conta de cada extrato foi escolhida pelo que havia na hora, e uma leitura errada pode ter criado uma segunda conta. O app refaz a história na ordem, em V com as leituras que entraram e em N com as de hoje, e só troca a conta se V chegar na escolha que foi feita
-    const V=new Map,mete=(M,L)=>{for(const[id,d]of L)M.set(id,{...misturaMes(M.get(id),d),id})};for(const d of XD)if(d.mov&&base(d.id)!==null)V.set(d.id,base(d.id)?{...base(d.id),id:d.id}:d);
-    let N=new Map(V);for(const x of EX){const L=x.n||x.s,D=[],W=new Map(N);
-      for(const i of new Set([...x.s,...L].map(y=>y[2]))){const n=L.filter(y=>y[2]===i),s=x.s.filter(y=>y[2]===i);if(!n.length){mete(V,s);continue}const r=s[0]?.[1].conta,k=n[0][1].conta,q=x.f.tipo!=='extrato'?k:r&&fam(r)===fam(k)&&contaDe(doExt(s),[...V.values()])!==r?r:contaDe(doExt(n),[...W.values()]),y=emConta(n,q);
-        D.push(...y);mete(W,y);mete(V,s)}
-      x.ok=(!x.m||!!x.n)&&[...x.s,...D].every(y=>base(y[0])!==undefined);x.u=x.ok?D:x.s;if(x.ok)N=W;else{mete(N,x.s);if(x.m)P.nao.push(x.f)}}
-    // o que havia na hora pode ter sumido depois. Se hoje duas contas do mesmo banco mostram os mesmos movimentos nos mesmos dias, elas são uma só. Os dias das pontas ficam de fora, porque podem estar pela metade
-    const mesma=(q,c)=>{let k=0;for(const d of N.values()){const o=d.conta===q&&N.get(c+'.'+d.mes);if(!o)continue;const A=faixas(d),B=faixas(o),P=[...A,...B].flat(),L=x=>x.mov.filter(m=>cobreDia(A,m[0])&&cobreDia(B,m[0])&&!P.includes(m[0])).map(m=>m[0]+'|'+m[1]).sort(),a=L(d);if(a.join()!==L(o).join())return false;k+=a.length}return k>2};
-    const contas=()=>[...new Set([...N.values()].map(d=>d.conta))].sort();for(const q of contas().reverse()){const D=[...N.values()].filter(d=>d.conta===q);if(fam(q)===q||D.some(d=>base(d.id))||EX.some(x=>!x.ok&&x.u.some(y=>y[1].conta===q)))continue;
-      const c=contas().find(c=>c!==q&&fam(c)===fam(q)&&D.every(d=>base(c+'.'+d.mes)!==undefined)&&mesma(q,c));if(c){for(const d of D){N.delete(d.id);mete(N,[[c+'.'+d.mes,{...d,conta:c}]])}for(const x of EX)x.u=x.u.flatMap(y=>emConta([y],y[1].conta===q&&c))}}
+  // o mês pode ter começado vazio, ou já cobrindo os dias que cobre hoje, e isso muda o que acontece nas pontas de cada arquivo. Se nada disso dá o que está guardado, foi a forma de juntar que mudou, e aí sobra só o que não está em nenhum arquivo. Nas contas que a pessoa pediu para deixar como estão, o app não mexe
+  const fica=new Set(cfg.fica), outroJeito=new Set;
+  const base=id=>{if(!B.has(id)){const c=atual(id),L=velho.get(id),v={...c,mov:[]},b=!L||!c?[c]:[alem(c,refaz(null,L)),{...v,mov:alem(c,refaz(v,L))?.mov||[]}];let r=L?c?b.find(b=>igualM(refaz(b,L),c)):undefined:c;if(r===undefined&&c&&!fica.has(c.conta)){r=alem(c,uniao(L));outroJeito.add(id)}B.set(id,r)}return B.get(id)};
+  // de que conta é cada extrato. Cada um entrou na que parecia certa na hora, com o que havia e com a regra daquela versão
+  const preso=id=>base(id)===undefined, W=[], poe=(D,c,x)=>{const m=monteDe(x.velha?[]:D),N=[...m.L.map(q=>q.n),...m.ok.flat()];W.push({...m,c,b:fam(c||x.k),a:Math.min(...N),z:Math.max(...N),nomes:new Set(D.flatMap(d=>d.mov.map(q=>limpa(q[2]||'')))),fixo:!!c&&fica.has(c),D,...x})};
+  // o arquivo que a pessoa não quis corrigir fica na conta em que está, e a leitura antiga dele não prova nada
+  for(const x of EX){const velha=!x.m&&(x.f.h!==x.e.h||!!x.f.outro);x.ok=!velha&&(!x.m||!!x.n)&&!x.s.some(y=>preso(y[0]));if(x.m&&!x.ok)P.nao.push(x.f);const L=x.ok&&x.n||x.s;for(const i of new Set(L.map(y=>y[2]))){const Y=L.filter(y=>y[2]===i),k=Y[0][1].conta,r=x.s.find(y=>y[2]===i)?.[1].conta;poe(Y.map(y=>y[1]),r&&fam(r)===fam(k)?r:x.f.tipo==='extrato'?null:k,{x,i,k,velha,num:velha||x.f.tipo!=='extrato'?null:x.f.resp?.[i]?.num,...x.ok&&x.f.tipo==='extrato'?{}:{fixo:true}})}}
+  // o que sobrou num mês e já está nos arquivos de outra conta do mesmo banco pode ter ido parar ali quando o app confundiu as duas. Sai dali se o resto do mês contradiz esses arquivos, ou se não resta nada e o mês tem arquivo próprio ou se divide entre várias contas. Fora isso as duas podem ser a mesma, e quem resolve é a escolha logo abaixo
+  const vale1=L=>L.filter(m=>Math.abs(m[1])>=1).length, limpo=[];for(const d of XD){const q=d.mov&&base(d.id);if(!q?.mov.length||fica.has(d.conta))continue;let R=q.mov,Z=R,uma=false;
+    for(const c of new Set(W.filter(u=>u.b===fam(d.conta)).map(u=>u.c||u.k))){const D=c===d.conta?[]:W.filter(u=>(u.c||u.k)===c).flatMap(u=>u.D).filter(y=>y.mes===d.mes);if(!D.length)continue;const tira=L=>pares(D.flatMap(y=>y.mov),L,m=>m.slice(0,3).join('|')),{b,x}=prova(monteDe([{...q,ok:null}]),monteDe(D)),[J,,r]=tira(R);if(vale1(J)>2&&10*x>b)R=r;Z=tira(Z)[2];uma||=!vale1(tira(q.mov)[2])}
+    if(!vale1(Z)&&(velho.has(d.id)||!uma))R=Z;if(R.length<q.mov.length){B.set(d.id,R.length||velho.has(d.id)?{...q,mov:R}:null);limpo.push(d.id)}}
+  // o que veio sem arquivo. Dele não se sabe que dias estão inteiros, então o app supõe que são os que têm movimento antes e depois
+  for(const d of XD)if(d.mov){const p=preso(d.id),q=p?d:base(d.id);if(!q?.mov.length)continue;const i=iniMes(d.mes)-1,k=q.mov.map(m=>m[0]);poe([{...q,ok:null}],d.conta,{sem:1,vao:[[i+Math.min(...k)+1,i+Math.max(...k)-1]],...p?{fixo:true}:{}})}
+  for(const b of new Set(W.map(u=>u.b))){const U=W.filter(u=>u.b===b),R=deQuem(U,b),vale=!U.some((u,i)=>R[i]!==u.c&&u.D.some(d=>preso(R[i]+'.'+d.mes)));U.forEach((u,i)=>u.n=vale?R[i]:u.c||u.k)}
+  const BN=new Map,muda1=W.filter(u=>u.sem&&u.n!==u.c);for(const u of muda1)for(const d of u.D)BN.set(u.c+'.'+d.mes,null);for(const u of muda1)for(const d of u.D){const t=u.n+'.'+d.mes;BN.set(t,{...misturaMes(BN.has(t)?BN.get(t):base(t),{...d,conta:u.n,certo:[99,0],ok:undefined}),id:t})}
+  // uma conta que ficou sem nada some inteira
+  const vivas=new Set(W.map(u=>u.n));for(const d of XD)if(d.mov&&W.length&&!vivas.has(d.conta)&&!preso(d.id)&&(velho.has(d.id)||BN.has(d.id)))BN.set(d.id,null);
+  const baseN=id=>BN.has(id)?BN.get(id):base(id);
+  for(const x of EX)x.u=W.filter(u=>u.x===x).flatMap(u=>emConta(u.D.map(d=>[d.conta+'.'+d.mes,d,u.i]),u.n));
+  {
     for(const x of EX){for(const y of x.u)junta(depois,y);if(!x.ok)continue;const h=x.m?x.f.h:x.e.h,c={};for(const[,d,i]of x.u)if(d.conta!==crua(x.f,h).find(y=>y[2]===i)[1].conta)c[i]=d.conta;if(x.m||JSON.stringify(c)!==JSON.stringify(x.e.c||{}))troca.set(x.e.id,{...x.e,h,c:Object.keys(c).length?c:undefined})}
-    for(const id of new Set([...velho.keys(),...depois.keys()])){if(base(id)===undefined)continue;const c=atual(id),n=refaz(base(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}}
+    for(const id of new Set([...velho.keys(),...depois.keys(),...BN.keys(),...limpo])){if(preso(id))continue;const c=atual(id),n=refaz(baseN(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}}
+  // as contas que o app mudaria sem que nenhuma leitura tenha mudado. Se a pessoa pedir para deixar como está, ele não mexe mais nelas
+  P.contas=W.some(u=>u.c&&u.n!==u.c);P.fica=[...new Set([...W.filter(u=>u.c&&u.n!==u.c).flatMap(u=>[u.c,u.n]),...P.x.filter(([id])=>outroJeito.has(id)).map(([id])=>atual(id).conta)])].filter(c=>XD.some(d=>d.mov&&d.conta===c));P.leu=T.some(x=>x.m&&!P.nao.includes(x.f));
   if(P.x.length){const D=comMud(P.x).filter(d=>d.mov);for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))P.x.push([d.id,null]);
     const r=segue(P.x,D);if(r)P.cfg=r}
   // negociações. a é quantas iguais há hoje, v quantas a leitura antiga dava e z quantas ficam
@@ -1907,14 +1939,14 @@ const poePlano=async P=>{if(P.x.length)await gravaVarios(P.x);if(P.r.length)awai
 const reve=async()=>{try{const P=remendo(await fichas());if(!P.vale&&P.rec!==REC)poeRec(P.rec);PL=P.vale||P.nao.length?P:null}catch{PL=null}mostra()};
 const cRel=el('div','convite'),tRel=el('h2'),pRel=el('p'),lRel=el('div','linhas'),sRel=el('button','bt'),nRel=el('button','lk','Deixar como está');cRel.id='cRel';lRel.id='reL';cRel.hidden=true;cRel.style.justifyItems='stretch';lRel.style.fontSize='15px';sRel.type=nRel.type='button';sRel.style.margin='0';
 {const b=el('div','bts');b.style.alignItems='center';b.append(sRel,nRel);cRel.append(tRel,pRel,lRel,b);cReg.before(cRel)}
-ganchos.push(()=>{cRel.hidden=!PL;if(!PL||!muda('reL',PL.vale,PL.diz.map(f=>f()),PL.nao.map(f=>f.id),oculto))return;const{vale,diz:D,nao:N}=PL,n=N.length;
-  tRel.textContent=vale?'Dá para corrigir seus dados':n>1?`Leia de novo ${n} arquivos`:'Leia de novo um arquivo';pRel.textContent=vale?'O app melhorou e leu de novo os arquivos que você já enviou. Isto ficaria diferente, sem você enviar nada.':'O app melhorou e hoje entende de outro jeito o que você já enviou, mas não consegue trocar sozinho.';sRel.textContent=vale?'Corrigir':'Ver arquivos';
+ganchos.push(()=>{cRel.hidden=!PL;if(!PL||!muda('reL',PL.vale,PL.leu,PL.contas,PL.diz.map(f=>f()),PL.nao.map(f=>f.id),oculto))return;const{vale,diz:D,nao:N}=PL,n=N.length;
+  tRel.textContent=vale?'Dá para corrigir seus dados':n>1?`Leia de novo ${n} arquivos`:'Leia de novo um arquivo';pRel.textContent=vale?(PL.leu?'O app melhorou e leu de novo os arquivos que você já enviou.':PL.contas?'O app comparou os extratos que você já enviou e viu que a conta de alguns estava errada.':'O app melhorou e juntou de novo os arquivos que você já enviou.')+' Isto ficaria diferente, sem você enviar nada.':'O app melhorou e hoje entende de outro jeito o que você já enviou, mas não consegue trocar sozinho.';sRel.textContent=vale?'Corrigir':'Ver arquivos';
   const L=vale?D.map(f=>{const[t,v,s]=f();return lin(t,v,{s})}):N.map(f=>lin(dizArq(f),'',{s:f.nome}));lRel.replaceChildren(...L.length>5?[...L.slice(0,4),lin(`E mais ${L.length-4}`,'')]:L,...vale&&n?[lin(n>1?`Mais ${n} arquivos`:'Mais um arquivo','',{s:'para ler de novo em Ajustes, Arquivos guardados'})]:[])});
-const recusa=async L=>{for(const[id,k]of L)await AQ.muda(id,{recusa:k}).catch(()=>{});await reve()};
+const recusa=async({vistos,fica})=>{for(const[id,k]of vistos)await AQ.muda(id,{recusa:k}).catch(()=>{});if(fica.length)salvaCfg({fica:[...new Set([...cfg.fica||[],...fica])]});await reve()};
 sRel.onclick=async()=>{if(!PL?.vale)return verArquivos();sRel.disabled=true;try{const P=remendo(await fichas());if(!P.vale){await reve();return avisa('Seus dados já estão certos')}
     await claude.copias.agora('antes de corrigir').catch(()=>{});const A=contrario(P),V=P.vistos.filter(([id])=>!P.nao.some(f=>f.id===id));try{await poePlano(P)}catch(x){await poePlano(A).catch(()=>{});return falhou(x)}
-    avisa(P.n>1?`${P.n} arquivos corrigidos`:'Dados corrigidos',()=>recusa(V).then(()=>poePlano(A)).catch(falhou))}catch(x){falhou(x)}finally{sRel.disabled=false}};
-nRel.onclick=async()=>{const V=PL?.vistos||[];PL=null;mostra();await recusa(V)};
+    avisa(P.n>1?`${P.n} arquivos corrigidos`:'Dados corrigidos',()=>recusa({vistos:V,fica:P.fica}).then(()=>poePlano(A)).catch(falhou))}catch(x){falhou(x)}finally{sRel.disabled=false}};
+nRel.onclick=async()=>{const P=PL;PL=null;mostra();if(P)await recusa(P)};
 const folga=()=>new Promise(k=>{const vai=()=>document.hidden?document.addEventListener('visibilitychange',vai,{once:true}):self.requestIdleCallback?requestIdleCallback(()=>k(),{timeout:4e3}):setTimeout(k,300);vai()});
 // um arquivo por vez, com o app parado, e só quando a versão ou a receita mudou
 const releitura=async()=>{const v=await VERSAO,k=async()=>v+await marcaDe(REC);if(!v||pega('pat-lido','')===await k())return;const parou=pega('pat-lendo',null),F=await fichas();let falta=false;

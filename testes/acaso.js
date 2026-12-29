@@ -69,7 +69,7 @@ const roda=async(br,semente)=>{const s=await A.serve();s.certo=await A.serve();c
   const corrige=async p=>{await espera(p);if(!await oferece(p))return 0;const a=await foto(p);await clica(p);let d=await foto(p);if(a===d)throw Error('a correção não mudou nada');
     // desfazer precisa voltar exatamente ao que era, e o app não pode oferecer de novo o que a pessoa desfez
     if(r()<.4){await p.evaluate(()=>document.querySelector('#aviso button').click());for(let i=0;i<100&&await foto(p)!==a;i++)await p.waitForTimeout(50);await A.quieto(p);if(await foto(p)!==a)throw Error('desfazer não voltou ao que era');if(await oferece(p))throw Error('ofereceu de novo o que foi desfeito');out.desfez=1;
-      await p.evaluate(async()=>{for(const f of(await T.fichas()).values())if(f.recusa)await T.AQ.muda(f.id,{recusa:null});await T.reve()});await clica(p);if(await foto(p)!==d)throw Error('a segunda correção deu outra coisa')}
+      await p.evaluate(async()=>{for(const f of(await T.fichas()).values())if(f.recusa)await T.AQ.muda(f.id,{recusa:null});T.salvaCfg({fica:undefined});await T.reve()});await clica(p);if(await foto(p)!==d)throw Error('a segunda correção deu outra coisa')}
     await calado(p);return 1};
   // quem sempre usou a versão certa faz as mesmas coisas, em outro endereço
   const c=await abre(s.certo,troca('nada','nada','nada')),e=await abre(s,troca(...K)),OUTRA=[...troca('nada','nada','nada'),[LUGAR,'// outra versão\n'+LUGAR]];
