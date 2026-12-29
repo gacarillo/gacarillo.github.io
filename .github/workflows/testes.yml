@@ -1,0 +1,23 @@
+# Roda os testes a cada envio. Só lê o código e não publica nada
+name: Testes
+on: push
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: testes
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # o teste da versão olha o histórico
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
