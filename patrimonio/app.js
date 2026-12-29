@@ -3,8 +3,9 @@ const $=i=>document.getElementById(i), DIA=864e5, NB='\u00a0';
 
 // ---------- datas, contadas em dias inteiros desde 1970 para não depender de fuso
 const num=s=>{const[a,m,d]=s.split('-').map(Number);return Date.UTC(a,m-1,d)/DIA};
-const iso=n=>new Date(n*DIA).toISOString().slice(0,10);
+const ISO=new Map, iso=n=>{let s=ISO.get(n);if(!s)ISO.set(n,s=new Date(n*DIA).toISOString().slice(0,10));return s};
 const hoje=()=>{const t=new Date;return Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/DIA};
+const diaDo=t=>Math.floor((t-new Date().getTimezoneOffset()*6e4)/DIA); // o dia daqui em que caiu um instante
 const dmy=n=>iso(n).split('-').reverse().join('/'), dm=n=>dmy(n).slice(0,5);
 const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const mes=n=>new Date(n*DIA).getUTCMonth(), ano=n=>new Date(n*DIA).getUTCFullYear();
@@ -26,7 +27,7 @@ const fer={};
 const feriados=a=>fer[a]??=(()=>{
   const x=a%19,b=Math.floor(a/100),c=a%100,d=b>>2,e=b&3,g=Math.floor((b-Math.floor((b+8)/25)+1)/3),h=(19*x+b-d-g+15)%30,i=c>>2,k=c&3,l=(32+2*e+2*i-h-k)%7,m=Math.floor((x+11*h+22*l)/451),q=h+l-7*m+114;
   const P=Date.UTC(a,Math.floor(q/31)-1,q%31+1)/DIA, D=(m,d)=>Date.UTC(a,m-1,d)/DIA;
-  return new Set([D(1,1),P-48,P-47,P-2,D(4,21),D(5,1),P+60,D(9,7),D(10,12),D(11, 2),D(11, 15),D(11, 20),D(12,25)]);
+  return new Set([D(1,1),P-48,P-47,P-2,D(4,21),D(5,1),P+60,D(9,7),D(10,12),D(11, 2),D(11, 15),...a>2023?[D(11, 20)]:[],D(12,25)]); // 20 de novembro é nacional desde a Lei 14.759, de 21/12/2023
 })();
 const util=n=>{const w=(n+4)%7;return w>0&&w<6&&!feriados(ano(n)).has(n)};
 
@@ -46,8 +47,8 @@ const PER=[['tudo','Tudo',1e9],['ano','1 ano',365],['seis','6 meses',182],['tres
 const soma=v=>v.reduce((a,b)=>a+b,0), dom=n=>new Date(n*DIA).getUTCDate(), iniMes=m=>num(m+'-01');
 const fimMes=m=>{const[a,b]=m.split('-').map(Number);return Date.UTC(a,b,0)/DIA};
 const mesN=n=>iso(n).slice(0,7);
-// a bolsa vale no dia em que caiu, quando o extrato do banco dela está aqui. Sem ele, vale o dia combinado
-const bolsa=n=>{const r=FL?.bo?.get(mesN(n));if(r)return r.get(n)||0;const b=cfg.bolsa;if(!b?.valor||!b.desde)return 0;const d=num(b.desde);return n>=d&&dom(n)===dom(d)?b.valor:0};
+// a bolsa vale no dia em que caiu, quando o extrato do banco dela está aqui. Sem ele, vale o dia combinado, ou o último do mês quando o mês é mais curto
+const bolsa=n=>{const r=FL?.bo?.get(mesN(n));if(r)return r.get(n)||0;const b=cfg.bolsa;if(!b?.valor||!b.desde)return 0;const d=num(b.desde);return n>=d&&dom(n)===Math.min(dom(d),dom(fimMes(mesN(n))))?b.valor:0};
 // renda da semana, toda segunda. antes guarda valores antigos
 const semanaEm=n=>(n+4)%7===1?(cfg.antes||[]).find(a=>n<=num(a.ate))?.valor??(cfg.semana||0):0;
 // e o que entrou, s o que saiu, tem os dias com extrato da conta principal, est o gasto estimado dos dias sem extrato
@@ -99,7 +100,8 @@ const analisa=(qual=per)=>{
   return{i0,L,...r,dias:L.N,k:(a+b)/2,eu:rent(L,(a+b)/2),bm:rent(L,1),ip:ipcaDe(R[i0].n,u.n),erro,pts,ps,estranho,chips}};
 
 const tempo=d=>{const m=Math.max(1,Math.round(d/30.4375)),a=Math.floor(m/12),r=m%12;return[a?`${a} ${a>1?'anos':'ano'}`:'',r?`${r} ${r>1?'meses':'mês'}`:''].filter(Boolean).join(' e ')};
-const limpa=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+// as mesmas descrições voltam o tempo todo, então o resultado fica guardado
+const LIMPO=new Map, limpa=t=>{let r=LIMPO.get(t);if(r===undefined){r=t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();if(LIMPO.size>3e4)LIMPO.clear();LIMPO.set(t,r)}return r};
 
 // ---------- bancos. Nome curto, código no sistema de pagamentos, começo do CNPJ e como aparece escrito
 const BANCOS=[['nubank','Nubank','260 140','18236120 62169875',/\bnu ?bank|\bnu pagamentos|\bnuconta|\bnu financeira|\bnu ?invest/],['bb','Banco do Brasil','001','00000000',/banco do brasil|\bbco do brasil|\bbco brasil\b|\bbb\b(?! ?-)/],['itau','Itaú','341','60701190',/\bitau\b|\bitaucard|\biti\b/],['bradesco','Bradesco','237','60746948',/bradesco|\bbanco next\b/],['santander','Santander','033 352','90400888',/santander/],['caixa','Caixa','104','00360305',/caixa economica|\bcaixa econ|\bcef\b|\bcaixa tem\b/],['inter','Inter','077','00416968',/\b(banco|bco) inter\b|\binter ?medium|\binter (dtvm|invest)/],['c6','C6','336','31872495',/\bc6\b/],['btg','BTG','208','30306294',/\bbtg\b/],['xp','XP','348 102','02332886 33264668',/\bxp\b/],['rico','Rico','','',/\brico (investimentos|corretora|com\b)|\brico\.com|\bgrupo rico\b/],['clear','Clear','','',/\bclear (corretora|ctvm|investimentos)/],['picpay','PicPay','380 079','22896431 09516419',/pic ?pay/],['mercadopago','Mercado Pago','323','10573521',/mercado ?pago/],['pagbank','PagBank','290','08561701',/pag ?bank|pag ?seguro/],['neon','Neon','536','20855875',/\bneon\b/],['sicoob','Sicoob','756','02038232',/sicoob|bancoob/],['sicredi','Sicredi','748','01181521',/sicredi/],['safra','Safra','422','58160789',/\bsafra\b/],['original','Original','212','92894922',/banco original/],['sofisa','Sofisa','637','60889128',/sofisa/],['daycoval','Daycoval','707','62232889',/daycoval/],['pan','Banco PAN','623','59285411',/\bbanco pan\b/],['bv','BV','655 413','59588111 01858774',/votorantim|\b(banco|bco) bv\b/],['stone','Stone','197','16501555',/\bstone\b/],['cora','Cora','403','37880206',/\bcora scfi|\bcora scd|\bbanco cora\b/],['bs2','BS2','218','71027866',/\bbs2\b/],['banrisul','Banrisul','041','92702067',/banrisul/],['brb','BRB','070','00000208',/\bbrb\b/],['bnb','Banco do Nordeste','004','07237373',/banco do nordeste/],['bmg','BMG','318','61186680',/\b(banco|bco) bmg\b/],['digio','Digio','335','27098060',/\bdigio\b/],['agibank','Agibank','121','10664513',/agibank/],['abc','ABC Brasil','246','28195667',/\babc brasil\b/],['ailos','Ailos','085','05463212',/\bailos\b/],['unicred','Unicred','136','00315557',/unicred/],['modal','Modal','746','30723886',/\bmodal(mais)?\b/],['warren','Warren','371','92875780',/\bwarren\b/],['genial','Genial','278','27652684',/\bgenial invest/],['orama','Órama','325','13293225',/\borama\b/],['will','Will Bank','280','23862762',/\bwill ?(bank|financeira)/],['superdigital','Superdigital','340','09554480',/superdigital/],['efi','Efí','364','09089356',/gerencianet|\befi (s\.?a|bank)/],['toro','Toro','','',/\btoro (invest|corretora|ctvm)/],['nomad','Nomad','','',/\bnomad\b/],['wise','Wise','','',/\bwise\b/],['avenue','Avenue','','',/\bavenue\b/],['binance','Binance','','',/\bbinance\b/],['mbitcoin','Mercado Bitcoin','','',/mercado bitcoin/],['99pay','99Pay','','',/\b99 ?pay\b/],['ame','Ame','','',/\bame digital\b/],['recargapay','RecargaPay','','',/recarga ?pay/]];
@@ -181,7 +183,7 @@ const acerta=(P,L,ref)=>{const nC=Math.max(...L.map(r=>r.length),P?P.length:0),Q
   if(!Q.includes('t')){const c=E.findIndex((e,c)=>(!Q[c]||Q[c]==='x')&&e.k&&e.dc>=.9);if(c>=0)Q[c]='t'}
   if(!Q.includes('x'))E.forEach((e,c)=>{if(!Q[c]&&e.tx>=.5)Q[c]='x'});
   return Q};
-const deTabela=(R,ref,Pm)=>{const o={mov:[],marcos:[],cab:'',tot:{}},cabs=[];let P=null,fut=false,u=null,ini=-1;
+const deTabela=(R,ref,Pm,hj=hoje())=>{const o={mov:[],marcos:[],cab:'',tot:{}},cabs=[];let P=null,fut=false,u=null,ini=-1;
   R=R.map(r=>r.map(c=>typeof c==='string'?texto(c):c));
   for(let i=0;i<R.length&&!Pm;i++){const q=cabecalho(R[i]);if(q)cabs.push([i,q])}
   if(Pm)cabs.push([R.findIndex(r=>r.some(c=>data(c,ref)!=null))-1,Pm]);
@@ -189,7 +191,7 @@ const deTabela=(R,ref,Pm)=>{const o={mov:[],marcos:[],cab:'',tot:{}},cabs=[];let
   o.sig=cabs[0][1]?R[cabs[0][0]].map(chave).join('|'):'';
   // antes da tabela vem o nome do banco, o período e o saldo
   for(let i=0;i<=cabs[0][0];i++){const r=R[i].filter(c=>!ehVazio(c));o.cab+=r.join(' ')+'\n';soltos(o,r.join(' '),i===cabs[0][0]&&cabs[0][1])}
-  const pp=periodoDe(o.cab);if(pp&&pp[1]<=hoje()+40)ref=Math.min(ref,pp[1]);
+  const pp=periodoDe(o.cab);if(pp&&pp[1]<=hj+40)ref=Math.min(ref,pp[1]);
   for(let k=0;k<cabs.length;k++){const a=cabs[k][0]+1,b=cabs[k+1]?.[0]??R.length;let L=R.slice(a,b);if(k&&FUTURO.test(chave(R.slice(Math.max(0,a-4),a-1).flat().join(' '))))continue;
     P=Pm||acerta(cabs[k][1],L.filter(r=>r.filter(c=>!ehVazio(c)).length>1).slice(0,60),ref);if(!P)continue;const C=p=>P.map((q,c)=>q===p?c:-1).filter(c=>c>=0),um=(r,p)=>{const c=C(p).find(c=>!ehVazio(r[c]));return c==null?null:r[c]};fut=false;let dia=null;
     for(const r of L){const cheia=r.filter(c=>!ehVazio(c));if(!cheia.length)continue;const tudo=chave(cheia.join(' '));
@@ -253,7 +255,7 @@ const deXls=b=>{const V=new DataView(b),U=new Uint8Array(b),u4=o=>V.getUint32(o,
   if(A.encryptedpackage)throw Error('senha');const w=A.workbook||A.book;if(!w)throw Error('formato');let B;
   if(w.t<u4(56)){const mini=junta2(corre(raiz.s),se,SS),mf=[];for(const s of corre(u4(60)))for(let i=0;i<SS/4;i++)mf.push(u4(se(s)+i*4));const L=[];let s=w.s;while(s<0xfffffffa&&L.length<1e5){L.push(s);s=mf[s]}B=new Uint8Array(L.length*MS2);L.forEach((s,i)=>B.set(mini.subarray(s*MS2,(s+1)*MS2),i*MS2))}else B=junta2(corre(w.s),se,SS);
   B=B.subarray(0,w.t);const W=new DataView(B.buffer,B.byteOffset,B.length),g2=o=>W.getUint16(o,true),l1=new TextDecoder('windows-1252'),S=[],F=new Map,xf=[],T=[];let R=null,v8=true,p=0,falta=null;
-  const str=(o,lb)=>{const n=lb?B[o]:g2(o);o+=lb?1:2;if(!v8)return l1.decode(B.subarray(o,o+n));const f=B[o++];if(f&8)o+=2;if(f&4)o+=4;let s='';if(f&1)for(let i=0;i<n;i++)s+=String.fromCharCode(g2(o+i*2));else s=l1.decode(B.subarray(o,o+n));return s},rk=v=>{let n;if(v&2)n=v>>2;else{const e=new DataView(new ArrayBuffer(8));e.setInt32(0,v&~3);n=e.getFloat64(0)}return v&1?n/100:n},poe=(l,c,v,x)=>{if(!R||l>2e4||c>200)return;const r=R[l]??=[];while(r.length<c)r.push('');r[c]=typeof v==='number'&&x!=null&&xf[x]?serial(v):v};
+  const str=(o,lb)=>{const n=lb?B[o]:g2(o);o+=lb?1:2;if(!v8)return l1.decode(B.subarray(o,o+n));const f=B[o++];if(f&8)o+=2;if(f&4)o+=4;let s='';if(f&1)for(let i=0;i<n;i++)s+=String.fromCharCode(g2(o+i*2));else s=l1.decode(B.subarray(o,o+n));return s},rk=v=>{let n;if(v&2)n=v>>2;else{const e=new DataView(new ArrayBuffer(8));e.setInt32(0,v&~3);n=e.getFloat64(0)}return v&1?n/100:n},poe=(l,c,v,x)=>{if(!R||l>65535||c>255)return;const r=R[l]??=[];while(r.length<c)r.push('');r[c]=typeof v==='number'&&x!=null&&xf[x]?serial(v):v};
   while(p+4<=B.length){const t=g2(p),n=g2(p+2),d=p+4;p=d+n;
     if(t===0x809){v8=g2(d)===0x600;if(g2(d+2)===0x10){R=[];T.push(R)}else if(g2(d+2)!==5)R=null}
     else if(t===0x2f)throw Error('senha');
@@ -295,14 +297,14 @@ const rotulos=l=>{const C=[];let k=0;l.w.forEach((w,i)=>{const t=chave(w.t).repl
 // na fatura, estas linhas se anulam entre si ou só explicam a de cima
 const ANULA=/^(credito de atraso|saldo em atraso|encerramento de divida|juros de divida encerrada|saldo restante da fatura)/, EXPLICA=/^(brl|usd|eur) ?[\d.,]+ ?=|^conversao\b|^referente ao valor/, TRANSA=/^(transacoes|lancamentos|movimentacoes|compras e lancamentos|detalhamento|historico de)\b/;
 const FORA=/^(pagina|pag\.?|folha)\s*:?\s*\d|^\d+ ?(de|\/) ?\d+$|ouvidoria|\bsac\b|central de (atendimento|relacionamento)|^--|atendimento 24|www\.|0800/;
-const dePdf=(PG,ref)=>{const o={mov:[],marcos:[],tot:{},cab:'',pdf:true},E=[],LS=PG.flatMap((p,k)=>linhasPdf(p).map(l=>({...l,k:k*2+(l.col||0)})));if(!LS.length)throw Error('imagem');
+const dePdf=(PG,ref,hj=hoje())=>{const o={mov:[],marcos:[],tot:{},cab:'',pdf:true},E=[],LS=PG.flatMap((p,k)=>linhasPdf(p).map(l=>({...l,k:k*2+(l.col||0)})));if(!LS.length)throw Error('imagem');
   // há PDF que grava os números com letras trocadas. Melhor avisar do que ler errado
   {let r=0,n=0;for(const l of LS)for(const w of l.w){if(NUM.test(w.t))n++;else if(/^[-+]?[\dA-Z%()+]*\d[\dA-Z%()+]*,[\dA-Z%()+]{2}$/.test(w.t)&&!/^\(?[-+]?\d/.test(w.t.replace(/[\d.,]/g,''))&&/[A-Z%()+]/.test(w.t.replace(/^\(|\)$/g,'')))r++}if(r>4&&r>n*.3)throw Error('embaralhado')}
-  const linha=l=>l.w.map(w=>w.t).join(' '),geral=chave(LS.slice(0,60).map(linha).join('\n'))+'\n'+chave(LS.slice(-14).map(linha).join('\n')),pp=periodoDe(LS.slice(0,50).map(linha).join('\n'));if(pp&&pp[1]<=hoje()+40){o.per=pp;ref=Math.min(ref,Math.max(pp[1],pp[0]))}
-  {const m=/(?:vencimento|vence em|vence|data de emissao|emitid[oa] em|gerad[oa] em|fechamento)[^\d]{0,60}(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2} (?:de )?[a-z]{3,9}\.? (?:de )?\d{4})/.exec(chave(LS.slice(0,120).map(linha).join('\n'))),n=m&&data(m[1]);if(n&&!o.per&&n<=hoje()+45)ref=Math.min(ref,n)}
+  const linha=l=>l.w.map(w=>w.t).join(' '),geral=chave(LS.slice(0,60).map(linha).join('\n'))+'\n'+chave(LS.slice(-14).map(linha).join('\n')),pp=periodoDe(LS.slice(0,50).map(linha).join('\n'));if(pp&&pp[1]<=hj+40){o.per=pp;ref=Math.min(ref,Math.max(pp[1],pp[0]))}
+  {const m=/(?:vencimento|vence em|vence|data de emissao|emitid[oa] em|gerad[oa] em|fechamento)[^\d]{0,60}(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2} (?:de )?[a-z]{3,9}\.? (?:de )?\d{4})/.exec(chave(LS.slice(0,120).map(linha).join('\n'))),n=m&&data(m[1]);if(n&&!o.per&&n<=hj+45)ref=Math.min(ref,n)}
   const pc=()=>periodoCurto(LS.slice(0,80).map(linha).join('\n'),ref);
   o.cartao=/\bfatura\b/.test(geral)&&/vencimento|limite|pagamento minimo|melhor dia/.test(geral)&&!/saldo (anterior|do dia|inicial)[^\n]*conta|extrato (de|da|em) conta|conta corrente/.test(geral);
-  if(o.cartao&&!o.per){const p=pc();if(p&&p[1]<=hoje()+40)o.per=p}
+  if(o.cartao&&!o.per){const p=pc();if(p&&p[1]<=hj+40)o.per=p}
   let K=null,dia=null,sec=0,fut=false,ancora=0;
   for(let i=0;i<LS.length;i++){const l=LS[i],t=linha(l),q=chave(t),b=(k,x)=>E.push({k,y:l.y,h:l.h,g:l.k,...x});if(TRANSA.test(q)&&!FUTURO.test(q)){fut=false;if(o.cartao&&!l.w.some(w=>NUM.test(w.t))){b('H');continue}}
     let C=rotulos(l),pula=0;if(!C&&LS[i+1]&&LS[i+1].k===l.k&&LS[i+1].y-l.y<l.h*3){const j={...l,w:[...l.w,...LS[i+1].w].sort((a,b)=>a.x0-b.x0)};if(l.w.length<9&&LS[i+1].w.length<9){C=rotulos(j);if(C&&(rotulos(LS[i+1])||dataEm(LS[i+1].w,0,ref)))C=null;pula=C?1:0}}
@@ -379,36 +381,42 @@ const enxuga=(t,cartao)=>texto(t).replace(/^((?:iof|estorno|juros|multa) d[eoa])
 const semBanco=t=>{const P=t.split(' - ');return P.filter((p,i)=>i<2||!(bancoEm(limpa(p))||/^(bco|banco|cc|coop\w*)\b|\b(s\.?a\.?|ip|ltda\.?|scd|scfi)$/i.test(p.trim()))).join(' - ').slice(0,80)};
 // ----- entrada. Descobre o formato pelo começo do arquivo, sem depender do nome
 const zipDe=b=>{const v=new DataView(b),u=new Uint8Array(b),f=new Map;let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('formato');let p=v.getUint32(e+16,true);
-  for(let i=v.getUint16(e+10,true);i--&&f.size<400;){const fl=v.getUint16(p+8,true),met=v.getUint16(p+10,true),tam=v.getUint32(p+20,true),n=v.getUint16(p+28,true),o=v.getUint32(p+42,true),nome=decodifica(u.slice(p+46,p+46+n));if(!nome.endsWith('/'))f.set(nome,async()=>{if(fl&1)throw Error('senha');const q=o+30+v.getUint16(o+26,true)+v.getUint16(o+28,true),d=u.slice(q,q+tam);return met?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():d.buffer});p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true)}return f};
-const fecha1=(o,nome,ref)=>{confere(o,ref);const D=[...o.mov.map(m=>m.n),...o.marcos.filter(x=>x.n!=null&&!x.a).map(x=>x.n)];let a=Math.min(...D),z=Math.max(...D);const p=o.per||periodoDe(o.cab)||periodoNome(nome);
+  for(let i=v.getUint16(e+10,true);i--&&f.size<5e3;){const fl=v.getUint16(p+8,true),met=v.getUint16(p+10,true),tam=v.getUint32(p+20,true),n=v.getUint16(p+28,true),o=v.getUint32(p+42,true),nome=decodifica(u.slice(p+46,p+46+n));if(!nome.endsWith('/'))f.set(nome,async()=>{if(fl&1)throw Error('senha');const q=o+30+v.getUint16(o+26,true)+v.getUint16(o+28,true),d=u.slice(q,q+tam);return met?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():d.buffer});p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true)}return f};
+// número da parcela, como 2 em Parcela 2/3
+const parcela=t=>{const m=/(?<![\d/,.])0*(\d{1,2}) ?(?:\/|\bde\b) ?0*(\d{1,2})(?![\d/,.])/.exec(t||'');return m&&+m[1]>0&&+m[1]<=+m[2]&&+m[2]>1?+m[1]:0};
+const fecha1=(o,nome,ref,hj=hoje())=>{confere(o,ref);const K=o.marcos.filter(x=>x.n!=null&&!x.a).map(x=>x.n);
+  // da segunda parcela em diante, a fatura pode trazer o dia da compra, de meses antes. Esse dia não diz que a fatura começa lá
+  const D=[...(o.cartao?o.mov.filter(m=>parcela(enxuga(m.t,true))<2):o.mov).map(m=>m.n),...K],z=Math.max(...o.mov.map(m=>m.n),...K),a=D.length?Math.min(...D):z;const p=o.per||periodoDe(o.cab)||periodoNome(nome);
   // o período escrito vale quando combina com os lançamentos. Senão, o extrato vai até o fim do mês que já tinha acabado
-  const q=p&&(!D.length||p[0]<=a+1&&p[1]>=z-1&&(o.cartao&&o.per===p||p[1]-z<120&&a-p[0]<120));o.de=q?p[0]:dom(a)<=5?iniMes(iso(a).slice(0,7)):a;o.ate=Math.min(q?Math.max(p[1],z):Math.max(z,Math.min(fimMes(iso(z).slice(0,7)),ref)),Math.max(hoje(),z));o.semPer=!q;
-  o.banco=qualBanco(o,nome);o.mov=o.mov.filter(m=>m.n<=hoje()+1&&Math.abs(m.v)>=.005).map(m=>{const z=o.cartao?null:bancoEm(limpa(m.t));return{n:m.n,v:cent(m.v),t:semBanco(enxuga(m.t,o.cartao)),...z?{o:z}:{},...m.k?{k:m.k}:{},...m.id?{id:m.id}:{},...m.u?{u:1}:{}}});o.nome=nome;return o};
+  const q=p&&(!D.length||p[0]<=a+1&&p[1]>=z-1&&(o.cartao&&o.per===p||p[1]-z<120&&a-p[0]<120));o.de=q?p[0]:dom(a)<=5?iniMes(iso(a).slice(0,7)):a;o.ate=Math.min(q?Math.max(p[1],z):Math.max(z,Math.min(fimMes(iso(z).slice(0,7)),ref)),Math.max(hj,z));
+  o.banco=qualBanco(o,nome);o.mov=o.mov.filter(m=>m.n<=hj+1&&Math.abs(m.v)>=.005).map(m=>{const z=o.cartao?null:bancoEm(limpa(m.t));return{n:m.n,v:cent(m.v),t:semBanco(enxuga(m.t,o.cartao)),...z?{o:z}:{},...m.k?{k:m.k}:{},...m.id?{id:m.id}:{},...m.u?{u:1}:{}}});o.nome=nome;
+  // de que dia a que dia o arquivo garante que tem tudo. Fora disso ele só soma, porque o começo e o fim foram supostos
+  const c=q?[o.de,o.ate]:[a,Math.min(z,o.ate)];if(c[0]>o.de||c[1]<o.ate||o.mov.some(m=>m.n<o.de))o.certo=c;return o};
 const serve=o=>o&&o.mov.length>0;
 // só vale perguntar as colunas quando há linhas com data e valor. Sem elas, ou o extrato está vazio ou não é extrato
 const naoSei=R=>{const n=R.filter(r=>{const C=r.map(c=>typeof c==='string'?c.trim():c).filter(c=>c!==''&&c!=null),i=C.findIndex(c=>data(c)!=null);return i>=0&&C.some((c,k)=>k!==i&&din(c,typeof c!=='number')!=null)}).length,e=Error(n?'colunas':R.some(r=>{const T=r.map(c=>chave(texto(c)));return T.some(c=>/^data\b|\bdata$|^date$/.test(c))&&T.some(c=>/valor|montante|amount|credito|debito|entrada|saida|historico|descricao/.test(c))})?'semmov':'formato');if(n)e.R=R;return e};
-const tabelas=(T,nome,ref)=>{const L=[];for(const R of T){const o=deTabela(R,ref);if(!serve(o))continue;const u=L.find(x=>x.sig===o.sig&&x.cartao===o.cartao);if(!u){o.linhas=R;L.push(o);continue}for(const x of o.marcos)u.marcos.push(x);u.mov.push(...o.mov);u.cab+=o.cab;u.tot={}}if(!L.length)throw naoSei(T.sort((a,b)=>b.length-a.length)[0]||[]);return L.map(o=>fecha1(o,nome,ref))};
+const tabelas=(T,nome,ref,hj)=>{const L=[];for(const R of T){const o=deTabela(R,ref,null,hj);if(!serve(o))continue;const u=L.find(x=>x.sig===o.sig&&x.cartao===o.cartao);if(!u){o.linhas=R;L.push(o);continue}for(const x of o.marcos)u.marcos.push(x);u.mov.push(...o.mov);u.cab+=o.cab;u.tot={}}if(!L.length)throw naoSei(T.sort((a,b)=>b.length-a.length)[0]||[]);return L.map(o=>fecha1(o,nome,ref,hj))};
 // o leitor de PDF só é baixado quando faz falta. Depois disso funciona sem internet
 const pdfTexto=async(b,senha)=>{const w=new URL('pdf/pdf.worker.min.js',document.baseURI).href;let P;try{const[p,r]=await Promise.all([import(new URL('pdf/pdf.min.js',document.baseURI).href),fetch(w)]);if(!r.ok)throw 0;await r.arrayBuffer();P=p}catch{throw Error('rede')}P.GlobalWorkerOptions.workerSrc=w;let d;try{d=await P.getDocument({data:new Uint8Array(b),password:senha||undefined,verbosity:0,useWorkerFetch:false,useWasm:false}).promise}catch(e){throw Error(e?.name==='PasswordException'?senha?'senhaerrada':'senha':e?.name==='InvalidPDFException'?'formato':'pdf')}
-  const R=[];for(let i=1;i<=Math.min(d.numPages,120);i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=await p.getTextContent();R.push({w:v.width,h:v.height,it:c.items.filter(x=>x.str&&Math.abs(x.transform[1])<.01).map(x=>({t:x.str,x:x.transform[4],y:v.height-x.transform[5],w:x.width,h:x.height||Math.abs(x.transform[3])}))})}await d.loadingTask?.destroy?.();return R};
-const doPdf=(PG,nome,ref)=>{const o=dePdf(PG,ref);if(!serve(o))throw naoSei(PG.flatMap(p=>linhasPdf(p)).filter(l=>l.w.some(w=>NUM.test(w.t))||/data/i.test(l.w.map(w=>w.t).join(' '))).slice(0,400).map(l=>{const[V,W]=valoresDe(l.w,l.h),D=dataEm(W,0,ref);return D||V.length?[D?iso(D[0]):'',W.slice(D?D[1]:0).map(w=>w.t).join(' '),...V.map(v=>real(v.d))]:l.w.map(w=>w.t)}));return[fecha1(o,nome,ref)]};
-const abre=async(f,senha,lePdf=pdfTexto)=>{const b=await f.arrayBuffer(),u=new Uint8Array(b),nome=(f.name||'').replace(/^.*[\\/]/,''),ref=Math.min(hoje(),f.lastModified>1e12?Math.floor((f.lastModified-new Date().getTimezoneOffset()*6e4)/DIA):hoje());if(!u.length)throw Error('vazio');
+  const R=[];if(d.numPages>2e3)throw Error('pdf');for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=await p.getTextContent();R.push({w:v.width,h:v.height,it:c.items.filter(x=>x.str&&Math.abs(x.transform[1])<.01).map(x=>({t:x.str,x:x.transform[4],y:v.height-x.transform[5],w:x.width,h:x.height||Math.abs(x.transform[3])}))})}await d.loadingTask?.destroy?.();return R};
+const doPdf=(PG,nome,ref,hj)=>{const o=dePdf(PG,ref,hj);if(!serve(o))throw naoSei(PG.flatMap(p=>linhasPdf(p)).filter(l=>l.w.some(w=>NUM.test(w.t))||/data/i.test(l.w.map(w=>w.t).join(' '))).slice(0,400).map(l=>{const[V,W]=valoresDe(l.w,l.h),D=dataEm(W,0,ref);return D||V.length?[D?iso(D[0]):'',W.slice(D?D[1]:0).map(w=>w.t).join(' '),...V.map(v=>real(v.d))]:l.w.map(w=>w.t)}));return[fecha1(o,nome,ref,hj)]};
+const abre=async(f,senha,lePdf=pdfTexto,hj=hoje())=>{const b=await f.arrayBuffer(),u=new Uint8Array(b),nome=(f.name||'').replace(/^.*[\\/]/,''),ref=Math.min(hj,f.lastModified>1e12?diaDo(f.lastModified):hj);if(!u.length)throw Error('vazio');
   const c=String.fromCharCode(...u.subarray(0,1100)),h=c.slice(0,4);
-  if(c.includes('%PDF'))return{L:doPdf(await lePdf(b,senha),nome,ref)};
-  if(h==='PK\x03\x04'){const z=zipDe(b),N=[...z.keys()];if(N.some(n=>/^xl\/workbook/i.test(n)))return{L:tabelas(await deXlsx(z),nome,ref),xlsx:b};
-    const L=[];for(const n of N)if(!/^__macosx|\/\./i.test(n)&&/\.(csv|txt|ofx|ofc|qif|xls|xlsx|pdf|html?|xml)$/i.test(n)){const r=await abre(new File([await z.get(n)()],n,{lastModified:f.lastModified}),senha,lePdf);L.push(...r.L||[])}if(!L.length)throw Error('formato');return{L}}
-  if(u[0]===0xd0&&u[1]===0xcf&&u[2]===0x11)return{L:tabelas(deXls(b),nome,ref)};
+  if(c.includes('%PDF'))return{L:doPdf(await lePdf(b,senha),nome,ref,hj)};
+  if(h==='PK\x03\x04'){const z=zipDe(b),N=[...z.keys()];if(N.some(n=>/^xl\/workbook/i.test(n)))return{L:tabelas(await deXlsx(z),nome,ref,hj),xlsx:b};
+    const L=[];for(const n of N)if(!/^__macosx|\/\./i.test(n)&&/\.(csv|txt|ofx|ofc|qif|xls|xlsx|pdf|html?|xml)$/i.test(n)){const r=await abre(new File([await z.get(n)()],n,{lastModified:f.lastModified}),senha,lePdf,hj);L.push(...r.L||[])}if(!L.length)throw Error('formato');return{L}}
+  if(u[0]===0xd0&&u[1]===0xcf&&u[2]===0x11)return{L:tabelas(deXls(b),nome,ref,hj)};
   if(h.startsWith('\xff\xd8')||h==='\x89PNG'||h==='GIF8'||h==='RIFF'||/^....ftyp/.test(c.slice(0,8)))throw Error('foto');
   const t=decodifica(b);if(/^\s*[{[]/.test(t))try{return{json:JSON.parse(t)}}catch{}if(/^\s*PAT1\./.test(t))return{texto:t};
-  if(/<OF[XC]>|^\s*OFXHEADER/im.test(t)){const L=deOfx(t);if(!L.length)throw Error('semmov');return{L:L.map(o=>fecha1(o,nome,ref))}}
-  if(/^!type:/im.test(t)){const L=deQif(t);if(!L.length)throw Error('semmov');return{L:L.map(o=>fecha1(o,nome,ref))}}
-  if(/<(\w+:)?Workbook[\s>]/.test(t)&&/<(\w+:)?Row/.test(t))return{L:tabelas([deXml(t)],nome,ref)};
-  if(/<(table|tr|html)[\s>]/i.test(t))return{L:tabelas([deHtml(t)],nome,ref)};
-  const R=linhasTexto(t);let e=null;if(R)try{return{L:tabelas([R],nome,ref)}}catch(x){e=x}
-  try{return{L:doPdf(linhasTxt(t),nome,ref)}}catch(x){throw e||(x.message==='imagem'?Error('formato'):x)}};
+  if(/<OF[XC]>|^\s*OFXHEADER/im.test(t)){const L=deOfx(t);if(!L.length)throw Error('semmov');return{L:L.map(o=>fecha1(o,nome,ref,hj))}}
+  if(/^!type:/im.test(t)){const L=deQif(t);if(!L.length)throw Error('semmov');return{L:L.map(o=>fecha1(o,nome,ref,hj))}}
+  if(/<(\w+:)?Workbook[\s>]/.test(t)&&/<(\w+:)?Row/.test(t))return{L:tabelas([deXml(t)],nome,ref,hj)};
+  if(/<(table|tr|html)[\s>]/i.test(t))return{L:tabelas([deHtml(t)],nome,ref,hj)};
+  const R=linhasTexto(t);let e=null;if(R)try{return{L:tabelas([R],nome,ref,hj)}}catch(x){e=x}
+  try{return{L:doPdf(linhasTxt(t),nome,ref,hj)}}catch(x){throw e||(x.message==='imagem'?Error('formato'):x)}};
 // a pessoa disse o que é cada coluna
-const comColunas=(R,P,nome)=>{const o=deTabela(R,hoje(),P);return serve(o)?[fecha1(o,nome,hoje())]:null};
-return{abre,comColunas,chave,texto,din,data,periodoDe,periodoNome,real,cent,_:{deTabela,linhasTexto,decodifica,deOfx,dePdf,linhasPdf,deXls,deXlsx,deHtml,deXml,enxuga,papel,zipDe,cabecalho,confere,pdfTexto}}})();
+const comColunas=(R,P,nome,hj=hoje())=>{const o=deTabela(R,hj,P,hj);return serve(o)?[fecha1(o,nome,hj,hj)]:null};
+return{abre,comColunas,parcela,chave,texto,din,data,periodoDe,periodoNome,real,cent,_:{deTabela,linhasTexto,decodifica,deOfx,dePdf,linhasPdf,deXls,deXlsx,deHtml,deXml,enxuga,papel,zipDe,cabecalho,confere,pdfTexto}}})();
 
 // ---------- para onde o dinheiro vai. Cada movimento ganha um tipo e, se for gasto, uma categoria
 const CATS={comer:['Comer fora','talher'],mercado:['Mercado','carrinho'],transporte:['Transporte','carro'],compras:['Compras','sacola'],casa:['Casa e contas','casa'],saude:['Saúde e beleza','cuidar'],lazer:['Lazer','ingresso'],musica:['Música','musica'],assinaturas:['Assinaturas','repete'],educacao:['Educação','livro'],viagem:['Viagem','aviao'],pets:['Pets','pata'],doacoes:['Doações','coracao'],pessoas:['Pix para pessoas','pessoa'],cartao:['Fatura do cartão','cartao'],boletos:['Boletos','boleto'],saque:['Saques','notas'],tarifas:['Taxas e impostos','porcento'],outros:['Outros','outros'],fora:['Não é gasto','fora']};
@@ -468,7 +476,9 @@ const tipoDe=(m,c)=>{const q=limpa(m.t),b=bancoDa(c),card=ehCartao(c),eu=souEu(m
   if(CORRETORA.has(b)&&!PASSA.test(q)&&!/^(compra (no|com|de|em)? ?(debito|credito|cartao)|pagamento|boleto)/.test(q))return'invest';
   if(m.v>=5e3&&!ESTORNA.test(q))return'aporte';if((cfg.repasse||[]).some(r=>r&&q.includes(limpa(r))))return'repasse';
   if(m.v>0)return ESTORNA.test(q)?'volta':'renda';if(FATURA.test(q)&&!/^compra/.test(q))return'fatura';return'gasto'};
-const catDe=(m,quem)=>{const k=chaveQuem(quem),A=cfg.cat||{},q=limpa(semIof(m.t)),s=limpa(partesDe(m.t)[1])||q;if(m.id&&A['#'+m.id])return[A['#'+m.id],2];if(k&&A[k])return[A[k],2];
+// a resposta da pessoa vem antes. Sem ela, vale o que o texto diz
+const catDe=(m,quem)=>{const k=chaveQuem(quem),A=cfg.cat||{};if(m.id&&A['#'+m.id])return[A['#'+m.id],2];if(k&&A[k])return[A[k],2];const j=m.t+'\n'+(m.k||'')+'\n'+quem;let r=CATT.get(j);if(!r){r=catTexto(m,quem);if(CATT.size>3e4)CATT.clear();CATT.set(j,r)}return r};
+const CATT=new Map, catTexto=(m,quem)=>{const q=limpa(semIof(m.t)),s=limpa(partesDe(m.t)[1])||q;
   for(const[r,,c]of MARCAS)if(r.test(s))return[c,1];if(/^(saque|tarifa|tar\b|cesta|iof|juros|multa|encargo)/.test(q))return[/^saque/.test(q)?'saque':'tarifas',1];
   const transf=/\b(pix|transf\w*|ted|doc|tev)\b/.test(q);if(transf&&ehPessoa(quem))return['pessoas',1];for(const[c,r]of RAMOS)if(r.test(s))return[c,1];if(m.k){const z=limpa(m.k);for(const[c,r]of DOBANCO)if(r.test(z))return[c,1]}
   for(const[c,r]of RAMOS)if((c==='saque'||c==='tarifas'||c==='boletos'||c==='comer')&&r.test(q))return[c,1];return['outros',0]};
@@ -479,6 +489,12 @@ const TUDO=/^(amazon|mercado (livre|pago)|shopee|pagseguro|magalu|americanas|ali
 const soEsta=m=>TUDO.test(limpa(m.nome||''))||!!(cfg.cat||{})['#'+m.id]||!!(cfg.nota||{})['#'+m.id]||!chaveQuem(m.quem);
 // o que foi a compra, escrito pela pessoa
 const notaDe=m=>{const A=cfg.nota||{};return A['#'+m.id]||A[chaveQuem(m.quem)]||''}, tituloM=m=>m.nota||m.nome||bonito(m.t), ondeM=m=>m.nota&&m.nome&&limpa(m.nome)!==limpa(m.nota)?m.nome:'';
+
+// dias do mês que um documento cobre, em pedaços [de, até]. Quase sempre é um só. tr existe quando faltam dias no meio
+const faixas=d=>{const i=iniMes(d.mes);return Array.isArray(d.tr)?d.tr:[[d.de?num(d.de)-i+1:1,num(d.ate)-i+1]]}, cobreDia=(F,k)=>F.some(f=>k>=f[0]&&k<=f[1]);
+const costura=F=>{const O=[];for(const[a,z]of[...F].sort((x,y)=>x[0]-y[0])){const u=O.at(-1);if(u&&a<=u[1]+1)u[1]=Math.max(u[1],z);else O.push([a,z])}return O};
+// nome próprio de cada movimento, usado nas respostas da pessoa. O último número separa os iguais no mesmo dia
+const idsDe=d=>{const V=new Map,a=iniMes(d.mes);return d.mov.map(m=>{const c=m[0]+'|'+m[1],k=V.get(c)||0;V.set(c,k+1);return`${d.conta}.${iso(a+m[0]-1)}.${Math.round(m[1]*100)}.${k}`})};
 
 // ---------- as contas da pessoa. Junta todos os extratos, cruza os bancos e devolve o que entrou e saiu por dia
 const TROCA=new Set(['xp','rico','clear']), mesmoGrupo=(a,b)=>a===b||TROCA.has(a)&&TROCA.has(b);
@@ -492,10 +508,10 @@ let XD=[], CT=[], MV=[], GX={}; // documentos crus, contas, movimentos e gastos 
 const ultX={k:'',v:null};
 const reune=()=>{const D=XD.filter(d=>Array.isArray(d.mov)),V=XD.filter(d=>!Array.isArray(d.mov)),k=JSON.stringify([XD.map(d=>[d.id,d.ate,d.em,d.mov?.length,d.sai]),cfg.nome,cfg.repasse,cfg.cat,cfg.nota,cfg.par,cfg.bolsa,cfg.semana,hoje()]);if(ultX.k===k){X=ultX.v;return}ultX.k=k;
   const C=new Map,conta=c=>C.get(c)||C.set(c,{c,cob:new Set,dias:new Map,det:new Set}).get(c),dia=(c,n)=>conta(c).dias.get(n)||conta(c).dias.set(n,{e:0,s:0,p:0,b:0,f:0}).get(n);MV=[];
-  for(const d of D){const c=conta(d.conta),a=iniMes(d.mes);for(let n=num(d.de);n<=num(d.ate);n++){c.cob.add(n);c.det.add(n)}d.mov.forEach((m,i)=>{const n=a+m[0]-1,x={n,v:m[1],t:m[2],o:m[3]||null,k:m[4]||'',c:d.conta,id:`${d.conta}.${iso(n)}.${Math.round(m[1]*100)}.${d.mov.slice(0,i).filter(y=>y[0]===m[0]&&y[1]===m[1]).length}`};x.quem=quemDe(x.t);x.iof=/^iof /i.test(x.t)&&semIof(x.t)!==x.t;x.eu=souEu(x.t);x.tp=tipoDe(x,d.conta);MV.push(x)})}
+  for(const d of D){const c=conta(d.conta),a=iniMes(d.mes),I=idsDe(d);for(const[p,q]of faixas(d))for(let n=a+p-1;n<a+q;n++){c.cob.add(n);c.det.add(n)}d.mov.forEach((m,i)=>{const n=a+m[0]-1,x={n,v:m[1],t:m[2],o:m[3]||null,k:m[4]||'',c:d.conta,id:I[i]};x.quem=quemDe(x.t);x.iof=/^iof /i.test(x.t)&&semIof(x.t)!==x.t;x.eu=souEu(x.t);x.tp=tipoDe(x,d.conta);MV.push(x)})}
   MV.sort((a,b)=>a.n-b.n);cruza(MV);
   // fatura paga fica de fora quando as compras do cartão estão nos extratos
-  const F=[...C.values()].filter(c=>ehCartao(c.c));for(const m of MV)if(m.tp==='fatura'&&!ehCartao(m.c))m.no=F.some(c=>MV.some(x=>x.c===c.c&&x.tp==='fatura'&&Math.abs(x.v+m.v)<.006&&Math.abs(x.n-m.n)<5)||bancoDa(c.c)===bancoDa(m.c)&&c.det.has(m.n-20));
+  const F=[...C.values()].filter(c=>ehCartao(c.c)),FT=MV.filter(m=>m.tp==='fatura');for(const m of FT)if(!ehCartao(m.c))m.no=F.some(c=>FT.some(x=>x.c===c.c&&Math.abs(x.v+m.v)<.006&&Math.abs(x.n-m.n)<5)||bancoDa(c.c)===bancoDa(m.c)&&c.det.has(m.n-20));
   // bolsa que caiu de verdade em um dos bancos
   const bv=cfg.bolsa?.valor;if(bv)for(const m of MV)if((m.tp==='renda'||m.tp==='aporte')&&(Math.abs(m.v-bv)<.006||/\bbolsa\b|fapesp|\bfusp\b|cnpq|capes|provento/.test(limpa(m.t))&&Math.abs(m.v/bv-1)<.06))m.tp='bolsa';
   // dinheiro que vai e volta com a mesma pessoa, no mesmo valor e em até 15 dias, não é gasto nem renda. O valor fixo da semana fica de fora
@@ -503,7 +519,8 @@ const reune=()=>{const D=XD.filter(d=>Array.isArray(d.mov)),V=XD.filter(d=>!Arra
   for(const m of MV){const d=dia(m.c,m.n);if(m.tp==='renda'||m.tp==='devolve')d.e+=m.v;else if(m.tp==='bolsa')d.b+=m.v;else if(m.tp==='repasse')d.p-=m.v;else if(m.tp==='gasto'||m.tp==='volta'||m.tp==='fatura'&&!m.no&&!ehCartao(m.c)){if(m.tp!=='fatura'&&catDe(m,m.quem)[0]==='fora'){m.tp='fora';m.nome=nomeDe(m,m.quem);m.cat='fora';m.certo=2;continue}d.s-=m.v;if(m.tp==='fatura')d.f-=m.v;m.gasto=true}
     if(m.gasto){const[k,s]=m.tp==='fatura'?['cartao',1]:catDe(m,m.quem);m.cat=k;m.certo=s;m.nome=m.tp==='fatura'?'Fatura do cartão':nomeDe(m,m.quem);m.nota=notaDe(m)}}
   // estorno volta para a categoria da compra que ele desfez
-  for(const m of MV)if(m.tp==='volta'&&m.gasto){const a=MV.filter(x=>x.tp==='gasto'&&x.gasto&&x.n<=m.n&&m.n-x.n<120&&x.nome===m.nome).at(-1);if(a)m.cat=a.cat}
+  const PN=new Map;for(const m of MV)if(m.tp==='gasto'&&m.gasto)(PN.get(m.nome)||PN.set(m.nome,[]).get(m.nome)).push(m);
+  for(const m of MV)if(m.tp==='volta'&&m.gasto){const a=PN.get(m.nome)?.findLast(x=>x.n<=m.n&&m.n-x.n<120);if(a)m.cat=a.cat}
   // documentos antigos só têm o total de cada dia
   for(const d of V){if(d.fonte==='mao')continue;const c=conta('nubank'),a=iniMes(d.mes);if([...Array(num(d.ate)-a+1)].some((_,i)=>c.det.has(a+i)))continue;for(let n=a;n<=num(d.ate);n++)c.cob.add(n);for(const x of d.dias||[]){const o=dia('nubank',a+x.d-1);o.e+=x.e;o.s+=x.s;o.p+=x.p||0}}
   // a conta principal é a que mais movimentou dinheiro de verdade, nunca um cartão. A renda cai nela, e ela diz até que dia o mês está completo
@@ -659,7 +676,7 @@ const muda=(i,...k)=>{const e=$(i),s=JSON.stringify(k);return e.dataset.k!==s&&!
 const P1=v=>sinal(Math.round(v*1e3))+F1.format(Math.abs(v)*100)+'%', P0=v=>v>0&&v<.005?'menos de 1%':F0.format(v*100)+'%', mais=v=>(Math.round(v)>0?'+':'')+rs(v), junta=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' e '+l.at(-1);
 
 const semDados=(t,s='')=>{document.body.classList.add('cru');for(const i of['dH','juH','sH','bH','eH'])poe(i,t);for(const i of['dP','juP','sP','bP','eP'])poe(i,s);$('chips2').hidden=true;$('fig').hidden=false;ondasSoltas()};
-const ganchos=[], maisAjustes=[], maisAvisos=[], notas={cdi:()=>''}; // a versão fora do Claude pendura funções aqui
+const ganchos=[], maisAjustes=[], maisAvisos=[], notas={cdi:()=>''};let arq=null; // a versão fora do Claude pendura funções aqui
 const mostra=()=>{pinta();for(const f of ganchos)f()};
 const pinta=()=>{
   const n=R.length;$('bReg').disabled=!(temR&&temC&&temX);
@@ -1048,20 +1065,20 @@ $('form').addEventListener('submit',async e=>{
   if(flux&&gu!=null&&isNaN(gu))return erro('O valor guardado não parece um número.','fGuard');
   if(flux&&aporte&&di&&(di<$('fDia').min||di>d))return erro(`O dia do aporte fica entre ${dmy(num($('fDia').min))} e ${dmy(num(d))}.`,'fDia');
   const r={n:num(d),total,aporte:flux?aporte:0,dia:flux&&aporte&&di?num(di):null,guardado:flux?gu:null},novo=!editando,ref=novo?col.doc():col.doc(editando.id);
-  const v=campos(),ed=editando;if(lidaReg)guardaPos(lidaReg.d,lidaReg.itens,true);if(!$('b3').hidden){const c=valor('fCri'),o=valor('fOut');if(c||o||cfg.fora||valor('fFora'))salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:c||0,outros:o||0}})}dlg.close();avisa(novo?'Registro salvo':'Registro corrigido');
-  try{await ref.set(doc(r))}catch(x){$('aviso').hidden=true;abre(ed);repoe(v);erro(textoErro(x),'fTotal')}
+  const v=campos(),ed=editando,l=lidaReg,ok=!l||await guardaPos(l.d,l.itens,true);if(!$('b3').hidden){const c=valor('fCri'),o=valor('fOut');if(c||o||cfg.fora||valor('fFora'))salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:c||0,outros:o||0}})}dlg.close();avisa((novo?'Registro salvo':'Registro corrigido')+(ok?'':', mas este aparelho não deixou guardar a carteira.'));
+  try{await ref.set(doc(r));if(l&&ok){const g=await arq?.guarda([[l.f,fichaPos(l,l.d,{id:ref.id,total})]]);if(g?.falta)avisa(comArq('Registro salvo',g))}}catch(x){$('aviso').hidden=true;abre(ed);repoe(v);erro(textoErro(x),'fTotal')}
 });
 $('bApaga').onclick=()=>{const r=editando;dlg.close();apagaReg(r)};
 const apagaReg=async r=>{
   const i=R.indexOf(r),p=R[i+1],passa=p&&i>0&&r.aporte;
-  try{if(passa)await col.doc(p.id).set(doc({...p,aporte:p.aporte+r.aporte,dia:p.dia??r.dia}));await col.doc(r.id).delete();
-    avisa(`Registro de ${dmy(r.n)} apagado.${passa?' O aporte passou para o seguinte.':''}`,async()=>{try{await col.doc(r.id).set(doc(r));if(passa)await col.doc(p.id).set(doc(p))}catch(x){falhou(x)}})}catch(x){falhou(x)}
+  try{await gravaVarios([...passa?[[p.id,doc({...p,aporte:p.aporte+r.aporte,dia:p.dia??r.dia})]]:[],[r.id,null]],col);
+    avisa(`Registro de ${dmy(r.n)} apagado.${passa?' O aporte passou para o seguinte.':''}`,async()=>{try{await gravaVarios([[r.id,doc(r)],...passa?[[p.id,doc(p)]]:[]],col)}catch(x){falhou(x)}})}catch(x){falhou(x)}
 };
 const somaB3=()=>{const v=['fFora','fCri','fOut'].map(valor);if(v.some(isNaN))return;$('fTotal').value=F2.format(B3+soma(v))};
 const usaB3=I=>{B3=Math.round(soma(I.map(x=>x.v))*100)/100;resumoB3('b3L',I);$('b3').hidden=false;$('bUsaB3').hidden=true;somaB3();$('fFora').focus()};
 $('bUsaB3').onclick=()=>usaB3(K.I);
 $('fB3').addEventListener('change',async e=>{const a=e.target.files[0];if(!a)return;$('fErro').hidden=true;
-  try{const P=await leB3(await a.arrayBuffer());if(P.neg)throw 0;const d=diaDa(P.itens,a.name)[0];if(d==null){poe('fErro','Essa planilha é antiga. Abra a mais nova.');$('fErro').hidden=false;e.target.value='';return}lidaReg={d:iso(d),itens:P.itens};usaB3(calcula(lidaReg))}catch{poe('fErro','Esse arquivo não é a Posição da B3. Na Área do Investidor, abra Posição e baixe em Excel.');$('fErro').hidden=false}e.target.value=''});
+  try{const f=await naMao(a),P=await leB3(await f.arrayBuffer());if(P.neg)throw 0;const dia=diaDa(P.itens,a.name),d=dia[0];if(d==null){poe('fErro','Essa planilha é antiga. Abra a mais nova.');$('fErro').hidden=false;e.target.value='';return}lidaReg={...P,d:iso(d),dia,f};usaB3(calcula(lidaReg))}catch{poe('fErro','Esse arquivo não é a Posição da B3. Na Área do Investidor, abra Posição e baixe em Excel.');$('fErro').hidden=false}e.target.value=''});
 for(const i of['fFora','fCri','fOut'])$(i).addEventListener('input',somaB3);
 
 // ---------- inflação, IPCA do IBGE em % ao mês
@@ -1119,9 +1136,10 @@ const montaK=()=>{acertaDias();SG.clear();const m=new Map;for(const p of daConta
   const p=POS.find(x=>x.d===posD);if(!p){K=null;return}
   const I=calcula(p),T=soma(I.map(x=>x.v)),Tb=soma(I.map(x=>x.vb)),n=num(p.d),r=R.reduce((a,b)=>!a||Math.abs(b.n-n)<Math.abs(a.n-n)?b:a,null),perto=r&&Math.abs(r.n-n)<=10,fora=perto?r.total-T:null;
   K={p,I,T,Tb,n,r:perto?r:null,fora,base:fora>0?r.total:T,pt:partes(fora),ir:poeImposto(I,n)}};
-const guardaPos=async(d,itens,so)=>{const p={d,itens,v:1};
-  if(so){doAparelho=doAparelho.filter(x=>x.d!==d).concat(p).sort((a,b)=>a.d<b.d?-1:1).slice(-40);if(!guarda('pat-b3',doAparelho))avisa('Este aparelho não deixou guardar. A carteira some quando você fechar a página.')}
-  else await colB.doc(d).set(p);posD=null;if(an)mostra()};
+const SEMLUGAR='Este aparelho não deixou guardar. A carteira some quando você fechar a página.';
+const guardaVarias=async(L,so)=>{const N=L.map(([d,itens])=>({d,itens,v:1}));let ok=true;
+  if(so){const M=new Map([...doAparelho,...N].map(p=>[p.d,p]));doAparelho=[...M.values()].sort((a,b)=>a.d<b.d?-1:1);ok=guarda('pat-b3',doAparelho)}
+  else for(const p of N)await colB.doc(p.d).set(p);posD=null;if(an)mostra();return ok}, guardaPos=(d,itens,so)=>guardaVarias([[d,itens]],so);
 // preço médio por dia. Compra e venda no mesmo dia se anulam até a menor quantidade, como na conta do imposto
 const medios=N=>{const m={},D=new Map;for(const[d,k,q,p]of N){const c=d+k;let o=D.get(c);if(!o)D.set(c,o={d,k,c:0,v:0,s:0});q>0?(o.c+=q,o.v+=q*p):o.s-=q}
   for(const o of[...D.values()].sort((a,b)=>a.d<b.d?-1:1)){const x=m[o.k]??={q:0,p:0},l=o.c-o.s;if(l>0){const a=Math.max(0,x.q);x.p=(a*x.p+l*o.v/o.c)/(a+l)}x.q+=l}return m};
@@ -1142,7 +1160,7 @@ const VAL=['valor atualizado','valor atualizado curva','valor atualizado mtm','v
 const leB3=async b=>{
   const z=abreZip(b),Y=async p=>z[p]?new DOMParser().parseFromString(await z[p](),'text/xml'):null,tg=(x,t)=>x?[...x.getElementsByTagNameNS('*',t)]:[],txt=x=>tg(x,'t').map(t=>t.textContent).join('');
   const S=tg(await Y('xl/sharedStrings.xml'),'si').map(txt),rel=Object.fromEntries(tg(await Y('xl/_rels/workbook.xml.rels'),'Relationship').map(r=>[r.getAttribute('Id'),r.getAttribute('Target').replace(/^\/?(xl\/)?/,'xl/')]));
-  const I=[],neg=[],avisos=[],colunas=[];let abas=0,conferidas=0,mov=false;
+  const I=[],neg=[],avisos=[],colunas=[];let abas=0,conferidas=0,mov=false,nego=false;
   const N=x=>{if(typeof x==='number')return x;x=le(x??'');return x==null||isNaN(x)?null:x};
   const D=x=>{if(typeof x==='number')return x>20000&&x<90000?Math.round(x)-25569:null;const m=String(x??'').match(/^(\d\d)\/(\d\d)\/(\d{4})/);return m?num(`${m[3]}-${m[2]}-${m[1]}`):null};
   for(const s of tg(await Y('xl/workbook.xml'),'sheet')){const aba=s.getAttribute('name'),id=s.getAttribute('r:id')||[...s.attributes].find(a=>a.localName==='id')?.value;
@@ -1151,7 +1169,7 @@ const leB3=async b=>{
     const h=L.slice(0,30).findIndex(r=>Object.values(r).some(v=>/^(produto|codigo de negociacao)$/.test(limpa(String(v))))),cab={};if(h>=0)for(const k in L[h])cab[limpa(String(L[h][k]))]??=k;
     const c=(r,n)=>cab[n]===undefined?'':r[cab[n]];
     if(cab['entrada/saida']){mov=true;continue}
-    if(cab['data do negocio']){for(const r of L.slice(h+1)){const d=D(c(r,'data do negocio')),m=String(c(r,'codigo de negociacao')).trim().match(/^([A-Z0-9]{4}\d{1,2})F?$/),q=N(c(r,'quantidade')),p=N(c(r,'preco'));if(d&&m&&q&&p)neg.push([iso(d),m[1],/venda/.test(limpa(String(c(r,'tipo de movimentacao'))))?-q:q,p])}continue}
+    if(cab['data do negocio']){nego=true;for(const r of L.slice(h+1)){const d=D(c(r,'data do negocio')),m=String(c(r,'codigo de negociacao')).trim().match(/^([A-Z0-9]{4}\d{1,2})F?$/),q=N(c(r,'quantidade')),p=N(c(r,'preco'));if(d&&m&&q&&p)neg.push([iso(d),m[1],/venda/.test(limpa(String(c(r,'tipo de movimentacao'))))?-q:q,p])}continue}
     const V=VAL.map(n=>cab[n]).filter(Boolean),tipo=limpa(aba).replace(/^posicao\s*-\s*/,'');if(h<0||!V.length){if(L.length>1)avisos.push(`A aba ${aba} não tem valor de posição e ficou de fora.`);continue}
     const emp=/^empr/.test(tipo);let soma=0,total=null,sem=0,tom=0;abas++;
     for(const r of L.slice(h+1)){const prod=String(c(r,'produto')??'').trim();
@@ -1164,35 +1182,43 @@ const leB3=async b=>{
       I.push({c:cl,k:cod,n:rf?p[0]+' '+banco:td?prod.replace('Aposentadoria Extra ',''):cod,s:rf||td?'':nomeBom(p.slice(1).join(' ')),x:rf||td?INDEX(c(r,'indexador')):fora?'Bolsa exterior':'Bolsa Brasil',i:corretora(String(c(r,'instituicao')),c(r,'conta')),q:q||0,v:Math.round(v*100)/100,...venc?{t:iso(venc)}:{},...em?{em:iso(em)}:{},...u?{u}:{},...ap?{ap}:{},...banco?{b:banco}:{},...pg?{pg}:{},...emp?{e:1}:{}})}
     if(total!=null)Math.abs(total-soma)<=.05+.01*L.length?conferidas++:avisos.push(`A aba ${aba} soma ${rs2(soma)}, mas a planilha diz ${rs2(total)}.`);
     if(sem)avisos.push(`${sem} ${sem>1?'linhas':'linha'} da aba ${aba} sem valor.`);if(tom)avisos.push(`${rs2(tom)} em ações que você tomou emprestado ficaram de fora, porque não são suas.`)}
-  if(neg.length)return{neg};if(!I.length)throw Object.assign(Error('vazia'),{colunas,mov});
+  if(neg.length)return{neg};if(!I.length)throw Object.assign(Error('vazia'),{colunas,mov,nego});
   const m=new Map;for(const x of I){const k=[x.k,x.i,x.e].join('|'),o=m.get(k);if(o){o.q+=x.q;o.v=Math.round((o.v+x.v)*100)/100;if(x.ap)o.ap+=x.ap}else m.set(k,x)}
   return{itens:[...m.values()],avisos,abas,conferidas}};
 // dia da posição. A planilha não diz, mas só no dia certo a taxa dos CDBs fecha redonda, de meio em meio ponto do CDI
 // procura primeiro nos últimos dias e depois até a emissão do CDB mais novo. Sem certeza, devolve null e a pessoa escolhe
-const diaDa=(I,nome)=>{const m=nome.match(/(\d{4}-\d\d-\d\d)/),f=m&&num(m[1])<=hoje()?num(m[1]):hoje(),C=I.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u),r=[];SG.clear();
+const diaDa=(I,nome,hj=hoje())=>{const m=nome.match(/(\d{4}-\d\d-\d\d)/),f=m&&num(m[1])<=hj?num(m[1]):hj,C=I.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u),r=[];SG.clear();
   const olha=(a,b)=>{for(let d=a;d>b;d--){if(!util(d))continue;const e=C.map(x=>contrato(x,d).p).filter(p=>p!=null).map(p=>Math.abs(p*200-Math.round(p*200))/2).sort((a,b)=>a-b),m=Math.max(2,Math.ceil(e.length*.8));if(e.length>1)r.push([soma(e.slice(0,m))/m,d])}r.sort((a,b)=>a[0]-b[0]);return r.length>1&&r[0][0]<.02&&r[1][0]>r[0][0]*4+.02};
   if(C.length>1){if(olha(f,f-20))return[r[0][1],C.length];if(C.length>3&&olha(f-20,Math.max(f-1500,...C.map(x=>num(x.em)))))return[r[0][1],C.length];return[null,0]}
   let d=f-1;while(!util(d))d--;return[d,0]};
 // planilhas antigas já guardadas com o dia errado voltam para o dia delas, uma vez só
-const acertaDias=()=>{if(doAparelho.every(p=>p.v))return;const N=new Map(doAparelho.filter(p=>p.v).map(p=>[p.d,p]));for(const p of doAparelho.filter(p=>!p.v)){let d=p.d;try{const[q,k]=diaDa(p.itens,p.d);if(k>3&&q!=null)d=iso(q)}catch{}if(d===p.d||!N.has(d)&&!doAparelho.some(x=>x.d===d))N.set(d,{...p,d,v:1})}
+const acertaDias=()=>{if(doAparelho.every(p=>p.v))return;const N=new Map(doAparelho.filter(p=>p.v).map(p=>[p.d,p]));for(const p of doAparelho.filter(p=>!p.v)){let d=p.d;try{const[q,k]=diaDa(p.itens,p.d);if(k>3&&q!=null)d=iso(q)}catch{}const q=d!==p.d&&(N.get(d)||doAparelho.find(x=>x.d===d));if(!q)N.set(d,{...p,d,v:1});else if(JSON.stringify(q.itens)!==JSON.stringify(p.itens))N.set(p.d,{...p,v:1})}
   const D=new Set(doAparelho.map(p=>p.d)),k=[...N.keys()].filter(d=>!D.has(d)).length;doAparelho=[...N.values()].sort((a,b)=>a.d<b.d?-1:1);guarda('pat-b3',doAparelho);if(k)setTimeout(()=>avisa(k>1?`${k} planilhas antigas voltaram para o dia certo`:'Uma planilha antiga voltou para o dia certo'),1200)};
 // até 29/12/2026 o app podia registrar como atual o total de uma planilha antiga. Reconhece pelo valor, refeito com a conta daquele dia, e oferece apagar
 let regV=null,regK='';const achaReg=()=>{const k=JSON.stringify([R.map(r=>[r.id,r.n,r.total]),POS.map(p=>p.d),cfg.fora,cfg.custos,MAN,pega('pat-reg-ok',[])]);if(k===regK)return regV;regK=k;regV=null;if(R.length<2)return null;const ok=new Set(pega('pat-reg-ok',[])),f=cfg.fora,X=[0,(f?.cripto||0)+(f?.outros||0)];
   const bate=(r,p)=>{const T=soma(calcula({d:iso(r.n),itens:p.itens}).map(x=>x.v));return X.some(e=>Math.abs(r.total-T-e)<1)};
   for(const r of R){if(r.n<num('2026-12-24')||r.n>num('2027-01-31')||ok.has(r.id)||POS.some(q=>num(q.d)===r.n&&bate(r,q)))continue;const p=POS.find(p=>r.n-num(p.d)>5&&p.itens.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u).length>3&&bate(r,p));if(p)return regV={r,p}}return null};
 const resumoB3=(id,I)=>$(id).replaceChildren(...agrupa(I,x=>x.c).map(o=>lin(`${o.n}, ${o.k} ${o.k>1?'linhas':'linha'}`,rs2(o.v))),lin('Soma',rs2(soma(I.map(x=>x.v))),{c:'tot'}));
-const ruimB3=e=>{const c=e?.colunas?.some(c=>c.length>12)&&!e.mov;poe('xP',e?.mov?'Esse é o extrato de Movimentação. Abra o de Posição ou o de Negociação.':c?'É uma planilha, mas não achei a coluna Valor Atualizado. Se for mesmo da B3, copie os nomes das colunas e mande no chat. Vão só os títulos, sem nenhum valor.':'Na Área do Investidor da B3, abra Menu, Extratos e Posição, e baixe em Excel.');$('xC').hidden=!c;$('xC').onclick=async()=>{try{await navigator.clipboard.writeText(e.colunas.join('\n'));avisa('Nomes das colunas copiados')}catch{poe('xP',e.colunas.join('. '))}};$('dRuim').showModal();$('xT').focus()};
-const somaNeg=n=>{const D=n.map(t=>t[0]).sort(),a=D[0],b=D.at(-1);NEG=NEG.filter(t=>t[0]<a||t[0]>b).concat(n);MED=medios(NEG);const ok=guarda('pat-b3-neg',NEG);mostra();
-  const f=K?K.I.filter(x=>x.x.startsWith('Bolsa')&&x.g==null).length:0;avisa(`${n.length} negociações lidas, de ${dmy(num(a))} a ${dmy(num(b))}.${f?` ${f} ${f>1?'posições seguem':'posição segue'} sem preço, porque a compra é de outra data.`:''}${ok?'':' Este aparelho não deixou guardar.'}`)};
+const ruimB3=e=>{const c=e?.colunas?.some(c=>c.length>12)&&!e.mov&&!e.nego;poe('xP',e?.mov?PORQUE.movb3:e?.nego?PORQUE.negvazia:c?'É uma planilha, mas não achei a coluna Valor Atualizado. Se for mesmo da B3, copie os nomes das colunas e mande no chat. Vão só os títulos, sem nenhum valor.':'Na Área do Investidor da B3, abra Menu, Extratos e Posição, e baixe em Excel.');$('xC').hidden=!c;$('xC').onclick=async()=>{try{await navigator.clipboard.writeText(e.colunas.join('\n'));avisa('Nomes das colunas copiados')}catch{poe('xP',e.colunas.join('. '))}};$('dRuim').showModal();$('xT').focus()};
+// a mesma negociação em dois arquivos conta uma vez, e duas iguais no mesmo arquivo contam duas. O 1 no fim marca as que já entraram por esta regra.
+// nas antigas não dá para saber o que foi contado em dobro, então o arquivo novo refaz os dias e papéis que ele traz
+const chaveN=t=>t.slice(0,4).join('|'), uneNeg=(A,B)=>{const h=new Map,v=new Map;for(const t of A)h.set(chaveN(t),(h.get(chaveN(t))||0)+1);return A.concat(B.filter(t=>{const c=chaveN(t),i=(v.get(c)||0)+1;v.set(c,i);return i>(h.get(c)||0)}))};
+const somaNeg=async F=>{const n=F.reduce((A,x)=>uneNeg(A,x.neg),[]),D=n.map(t=>t[0]).sort(),P=new Set(n.map(t=>t[0]+t[1]));NEG=uneNeg(NEG.filter(t=>t.length>4||!P.has(t[0]+t[1])),n.map(t=>[...t.slice(0,4),1]));MED=medios(NEG);const ok=guarda('pat-b3-neg',NEG);mostra();
+  const g=ok?await arq?.guarda(F.map(x=>[x.f,{tipo:'negociacao',dia:x.hj,sai:x.neg}])):null,f=K?K.I.filter(x=>x.x.startsWith('Bolsa')&&x.g==null).length:0;avisa(comArq(`${n.length} negociações lidas, de ${dmy(num(D[0]))} a ${dmy(num(D.at(-1)))}.${f?` ${f} ${f>1?'posições seguem':'posição segue'} sem preço, porque a compra é de outra data.`:''}${ok?'':' Este aparelho não deixou guardar.'}`,g))};
+// o que o app precisa saber para ler esta planilha de novo. auto é o dia que ele achou sozinho, e bate diz se as somas fecharam
+const fichaPos=(l,d,reg)=>({tipo:'posicao',dia:l.hj,auto:l.dia[0]==null?null:iso(l.dia[0]),bate:l.conferidas===l.abas?1:0,sai:{d,itens:l.itens},...reg?{reg}:{}});
 let lida=null;
 const abreB3=e=>{const F=[...e.target.files];e.target.value='';leArquivosB3(F)};
-const leArquivosB3=async F=>{if(!F.length||!an)return;const pos=[],neg=[];
-  for(const a of F){try{const P=await leB3(await a.arrayBuffer());P.neg?neg.push(...P.neg):pos.push({...P,dia:diaDa(P.itens,a.name)})}catch(x){return ruimB3(x)}}
-  if(neg.length)somaNeg(neg);if(!pos.length)return;
-  if(pos.length>1){const S=pos.filter(p=>p.dia[0]==null),B=pos.length-S.length;for(const p of pos)if(p.dia[0]!=null)await guardaPos(iso(p.dia[0]),p.itens,true);if(B)avisa(`${B} posições guardadas${S.length?`. Abra ${S.length>1?`as outras ${S.length} uma por vez`:'a outra sozinha'} para dizer o dia`:''}`);if(!S.length)return;pos.splice(0,pos.length,S[0])}
+// F traz arquivos, ou o arquivo em f com a leitura já feita em b3. Um que não abre não impede os outros
+const leArquivosB3=async F=>{if(!F.length||!an)return;const pos=[],neg=[];let ruim=null;
+  for(const a of F)try{const f=a.f||await naMao(a),P=a.b3||await leB3(await f.arrayBuffer());P.neg?neg.push({f,hj:a.hj,neg:P.neg}):pos.push({...P,f,hj:a.hj,dia:diaDa(P.itens,f.name,a.hj)})}catch(x){ruim??=x||Error()}
+  if(neg.length)await somaNeg(neg);
+  if(pos.length>1){const S=pos.filter(p=>p.dia[0]==null),C=pos.filter(p=>p.dia[0]!=null),B=C.length;if(B){const ok=await guardaVarias(C.map(p=>[iso(p.dia[0]),p.itens]),true);const g=ok?await arq?.guarda(C.map(p=>[p.f,fichaPos(p,iso(p.dia[0]))])):null;
+    avisa(ok?comArq(`${B>1?`${B} posições guardadas`:'1 posição guardada'}${S.length?`. Abra ${S.length>1?`as outras ${S.length} uma por vez`:'a outra sozinha'} para dizer o dia`:''}`,g):SEMLUGAR)}pos.splice(0,pos.length,...S.slice(0,1))}
+  if(!pos.length)return ruim&&ruimB3(ruim);
   lida=pos[0];const[d,k]=lida.dia;poe('pR',`${lida.itens.length} ${lida.itens.length>1?'posições':'posição'} em ${lida.abas} ${lida.abas>1?'abas':'aba'}. ${lida.conferidas===lida.abas?'As somas batem com a planilha.':`${lida.conferidas} de ${lida.abas} abas batem com a planilha.`}`);
   resumoB3('pL',lida.itens);$('pA').hidden=!lida.avisos.length;poe('pA',lida.avisos.join(' '));poe('pDs',k?'Achado pelas taxas dos seus CDBs.':d==null?'Parece antiga. Escolha o dia da posição.':'O dia que você escolheu no site da B3.');
-  $('pE').hidden=true;$('pD').value=d==null?'':iso(d);$('pS').checked=true;const f=cfg.fora;$('pLiv').value=$('pAp').value='';$('pCri').value=f?.cripto?escreve(f.cripto):'';$('pOut').value=f?.outros?escreve(f.outros):'';$('pMais').open=false;$('pReg').dataset.mexeu='';diaPos();$('dPos').showModal();$('pT').focus()};
+  $('pE').hidden=true;$('pD').value=d==null?'':iso(d);$('pS').checked=true;const f=cfg.fora;$('pLiv').value=$('pAp').value='';$('pCri').value=f?.cripto?escreve(f.cripto):'';$('pOut').value=f?.outros?escreve(f.outros):'';$('pMais').open=false;$('pReg').dataset.mexeu='';diaPos();$('dPos').showModal();$('pT').focus();if(ruim)ruimB3(ruim)};
 // a mesma planilha já registra o total do dia
 const somaPos=()=>{const d=$('pD').value;if(!lida||!d)return;const T=soma(calcula({d,itens:lida.itens}).map(x=>x.v)),f=['pLiv','pCri','pOut'].map(valor);poe('pTot',f.some(isNaN)?'':`Total de ${rs2(Math.round((T+soma(f))*100)/100)}, com ${rs2(T)} na B3.`)};
 const diaPos=()=>{const d=$('pD').value,r=d?R.find(r=>r.n===num(d)):null,u=R.at(-1);if(!$('pReg').dataset.mexeu)$('pReg').checked=!!d&&!r&&(!u||num(d)>u.n);poe('pRegS',r?`Já existe um de ${rs(r.total)}. Marque para corrigir.`:'Some abaixo o que está fora da B3.');$('pFora').hidden=!$('pReg').checked;somaPos()};
@@ -1201,10 +1227,11 @@ $('fPos').addEventListener('change',abreB3);$('fNeg').addEventListener('change',
 $('fmPos').addEventListener('submit',async e=>{e.preventDefault();const d=$('pD').value;if(!d||d<'2020-01-01'||num(d)>hoje()){poe('pE','Escolha o dia da posição, até hoje.');$('pE').hidden=false;return}
   const so=$('pS').checked||!colB,reg=$('pReg').checked,[li,cr,ou,ap]=['pLiv','pCri','pOut','pAp'].map(valor),T=reg?Math.round((soma(calcula({d,itens:lida.itens}).map(x=>x.v))+li+cr+ou)*100)/100:0;
   if(reg&&[li,cr,ou].some(v=>!(v>=0))||reg&&isNaN(ap)){poe('pE','Digite valores como 1.250,00, ou deixe vazio.');$('pE').hidden=false;return}if(reg&&d<'2025-01-02'){poe('pE','O total só pode ser registrado a partir de 02/01/2025.');$('pE').hidden=false;return}
-  $('dPos').close();try{await guardaPos(d,lida.itens,so);if(reg){const v=R.find(r=>r.n===num(d));if(cr||ou||cfg.fora||li)salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:cr,outros:ou}});await(v?col.doc(v.id):col.doc()).set(doc({n:num(d),total:T,aporte:ap||(v?.aporte??0),dia:v?.dia??null,guardado:v?.guardado??null}))}const nv=POS.at(-1)?.d;avisa(reg?`Carteira atualizada e total de ${rs(T)} registrado`:nv>d?`Guardada em ${dmy(num(d))}. A tela segue na mais nova, de ${dmy(num(nv))}`:'Carteira atualizada');location.hash=reg?'resumo':'carteira'}catch(x){falhou(x)}});
+  $('dPos').close();const l=lida;try{const ok=await guardaPos(d,l.itens,so);let rg=null;if(reg){const v=R.find(r=>r.n===num(d));if(cr||ou||cfg.fora||li)salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:cr,outros:ou}});const ref=v?col.doc(v.id):col.doc();await ref.set(doc({n:num(d),total:T,aporte:ap||(v?.aporte??0),dia:v?.dia??null,guardado:v?.guardado??null}));rg={id:ref.id,total:T}}
+    location.hash=reg?'resumo':'carteira';const nv=POS.at(-1)?.d,g=ok?await arq?.guarda([[l.f,fichaPos(l,d,rg)]]):null;avisa(comArq(!ok?reg?`Total de ${rs(T)} registrado, mas este aparelho não deixou guardar a carteira.`:SEMLUGAR:reg?`Carteira atualizada e total de ${rs(T)} registrado`:nv>d?`Guardada em ${dmy(num(d))}. A tela segue na mais nova, de ${dmy(num(nv))}`:'Carteira atualizada',g))}catch(x){falhou(x)}});
 $('bApPos').onclick=async()=>{const p=POS.find(x=>x.d===posD);if(!p)return;const c=daConta.find(x=>x.d===p.d),l=doAparelho.find(x=>x.d===p.d);
   try{if(l){doAparelho=doAparelho.filter(x=>x!==l);guarda('pat-b3',doAparelho)}if(c)await colB.doc(c.d).delete()}catch(x){return falhou(x)}
-  if(c)daConta=daConta.filter(x=>x!==c);mostra();avisa(`Posição de ${dmy(num(p.d))} apagada`,()=>guardaPos(p.d,p.itens,!c).catch(falhou))};
+  if(c)daConta=daConta.filter(x=>x!==c);mostra();const volta=await arq?.tiraPos(p.d);avisa(comArq(`Posição de ${dmy(num(p.d))} apagada`,volta),()=>{guardaPos(p.d,p.itens,!c).catch(falhou);volta?.()})};
 
 // ---------- detalhe de um ativo e quanto a pessoa pagou
 let atv=null;
@@ -1407,7 +1434,7 @@ const matriz=com=>{const g=['pre','cdi','ipca'].filter(g=>doTipo(com,g).length),
   poe('juMh',v<0?`${q}, perderia ${p1(-v)} por ano`:`${q}, sobrariam ${p1(v)} por ano`);
   const t=$('juM'),h=el('tr');h.append(el('th'),...g.map(q=>el('th','',TIPOS[q].c)),el('th','','Tudo'));t.tHead.replaceChildren(h);
   t.tBodies[0].replaceChildren(...R.map(r=>{const l=el('tr'),a=el('th');a.scope='row';a.append(el('b','',r.n),el('small','',`CDI${NB}${F2.format(r.c.cdi)}, IPCA${NB}${F2.format(r.c.ipca)}`));l.append(a,...r.v.map((v,i)=>{const d=el('td',v<0?'neg':'',(v<0?'−':'')+pt(v));d.style.setProperty('--k',Math.round(Math.min(1,Math.abs(v)/mx)*46)+'%');if(i===r.v.length-1)d.classList.add('tudo');return d}));return l}));
-  const F=foco(),Y=Object.keys(F.ipca).filter(a=>+a>ano(hoje())||F.selic[a]).sort();$('juY').tBodies[0].replaceChildren(...Y.map(a=>{const l=el('tr');l.append(el('td','',a),el('td','',F2.format(F.ipca[a])+'%'),el('td','',F.selic[a]!=null?F2.format(F.selic[a])+'%':''));return l}));{const t=pega('pat-foco',0);poe('juYs',`Medianas do Boletim Focus de ${dmy(num(F.d))}, do Banco Central${t?`, conferidas em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''}.`)}};
+  const F=foco(),Y=Object.keys(F.ipca).filter(a=>+a>ano(hoje())||F.selic[a]).sort();$('juY').tBodies[0].replaceChildren(...Y.map(a=>{const l=el('tr');l.append(el('td','',a),el('td','',F2.format(F.ipca[a])+'%'),el('td','',F.selic[a]!=null?F2.format(F.selic[a])+'%':''));return l}));{const t=pega('pat-foco',0);poe('juYs',`Medianas do Boletim Focus de ${dmy(num(F.d))}, do Banco Central${t?`, conferidas em ${dmy(diaDo(t))}`:''}.`)}};
 
 // ---------- onde o prefixado empata com o pós-fixado, com as médias da pessoa
 // régua com dois lados. A cor diz quem ganha de cada lado e a emenda é o empate
@@ -1471,39 +1498,66 @@ $('simB').onclick=()=>{if(sim.ve){sim.n=cent(simDias()/365.25);sim.ve=null}else 
 $('simX').addEventListener('input',e=>{simX=+e.target.value;const c=cen(),d=simDias();grafSim(simConta(sim.g,simTaxa(sim.g)/100,c,d,TIT[sim.ir][1](d)),c,d)});
 
 // ---------- guardar um extrato lido. Cada conta tem um documento por mês, e um arquivo novo troca os dias que ele cobre
-const emMeses=(o,c)=>{const M=[];for(let a=o.de;a<=o.ate;a=fimMes(mesN(a))+1){const z=Math.min(o.ate,fimMes(mesN(a))),i=iniMes(mesN(a));M.push({mes:mesN(a),conta:c,fonte:'extrato',de:iso(a),ate:iso(z),mov:o.mov.filter(m=>m.n>=a&&m.n<=z).sort((x,y)=>x.n-y.n).map(m=>{const r=[m.n-i+1,m.v,m.t];if(m.o||m.k)r.push(m.o||'');if(m.k)r.push(m.k);return r})})}return M};
-// junta o mês novo com o que já havia. Nos dias dos dois vale o novo. No dia em que um termina e o outro começa, cada um pode ter só uma parte, então os dois se somam
-const misturaMes=(v,n)=>{if(!v?.mov)return n;const i=iniMes(n.mes),a=num(n.de)-i+1,z=num(n.ate)-i+1,va=num(v.de)-i+1,vz=num(v.ate)-i+1,igual=a===va&&z===vz,pega=(d,k)=>d.mov.filter(m=>m[0]===k),mov=[];
-  for(let k=Math.min(a,va);k<=Math.max(z,vz);k++){const N=pega(n,k),V=pega(v,k),dN=k>=a&&k<=z,dV=k>=va&&k<=vz;if(dN&&dV){const c=N.map(m=>m[1]),so=V.filter(m=>{const j=c.indexOf(m[1]);if(j<0)return true;c.splice(j,1);return false});mov.push(...N,...[a,z,va,vz].includes(k)&&(!igual||!c.length)?so:[])}else mov.push(...dN?N:V)}
-  const buraco=a>vz+1||va>z+1;return{...n,de:iso(i+Math.min(a,va)-1),ate:iso(i+Math.max(z,vz)-1),mov,...buraco?{furo:1}:{}}};
-const vizinhas=o=>{const b=(o.banco||'conta')+(o.cartao?'-cartao':'');return{b,T:[...new Set(XD.filter(d=>d.mov).map(d=>d.conta))].filter(c=>c===b||c.startsWith(b+'-')&&/^\d+$/.test(c.slice(b.length+1)))}};
-// extrato do mesmo banco é da mesma conta, a não ser que nos dias em comum os movimentos sejam outros
-const contaDe=o=>{const{b,T}=vizinhas(o),igual=c=>{const A=[],B=o.mov.map(m=>m.n+'|'+m.v);for(const d of XD)if(d.conta===c&&d.mov)for(const m of d.mov){const n=iniMes(d.mes)+m[0]-1;if(n>=o.de&&n<=o.ate)A.push(n+'|'+m[1])}
-    const cob=o.mov.filter(m=>XD.some(d=>d.conta===c&&d.mov&&num(d.de)<=m.n&&num(d.ate)>=m.n)).length;if(Math.min(A.length,cob)<3)return true;const M=[...A];let k=0;for(const x of B){const i=M.indexOf(x);if(i>=0){M.splice(i,1);k++}}return k/Math.min(A.length,cob)>=.3};
-  for(const c of T.sort())if(igual(c))return c;return T.length?b+'-'+(T.length+1):b};
+const emMeses=(o,c)=>{const M=new Map,mete=(m,f)=>{let g=M.get(m);if(!g)M.set(m,g={F:[],L:[]});if(f)g.F.push(f);return g};for(let a=o.de;a<=o.ate;a=fimMes(mesN(a))+1)mete(mesN(a),[dom(a),dom(Math.min(o.ate,fimMes(mesN(a))))]);
+  // a parcela antiga entra sozinha no dia dela
+  for(const m of o.mov)mete(mesN(m.n),m.n<o.de?[dom(m.n),dom(m.n)]:null).L.push(m);
+  return[...M].sort((x,y)=>x[0]<y[0]?-1:1).map(([mes,{F,L}])=>{const i=iniMes(mes),S=costura(F);return{mes,conta:c,fonte:'extrato',de:iso(i+S[0][0]-1),ate:iso(i+S.at(-1)[1]-1),mov:L.sort((x,y)=>x.n-y.n).map(m=>{const r=[m.n-i+1,m.v,m.t];if(m.o||m.k)r.push(m.o||'');if(m.k)r.push(m.k);return r}),...S.length>1?{tr:S}:{},...o.certo?{certo:o.certo.map(n=>n-i+1)}:{}}})};
+// o que A tem a mais que B, contando os repetidos. Parcelas de números diferentes são lançamentos diferentes, mesmo com o mesmo dia e valor
+const chaveM=m=>m[1]+'|'+LE.parcela(m[2]), aMais=(A,B)=>{const c=B.map(chaveM);return A.filter(m=>{const j=c.indexOf(chaveM(m));if(j<0)return true;c.splice(j,1);return false})};
+// junta o mês novo com o que já havia. Nos dias dos dois vale o novo. No dia em que um termina e o outro começa, cada um pode ter só uma parte, então os dois se somam. Nos dias que o novo não garante, fica o que havia e entra só o que faltava
+const misturaMes=(v,n)=>{const{tr,furo,certo,...r}=n;if(!v?.mov)return{...r,...tr?{tr}:{}};const i=iniMes(n.mes),A=faixas(n),B=faixas(v),F=costura([...A,...B]),borda=new Set([...A,...B,certo||[]].flat()),igual=JSON.stringify(A)===JSON.stringify(B),pega=(d,k)=>d.mov.filter(m=>m[0]===k),mov=[];
+  for(let k=F[0][0];k<=F.at(-1)[1];k++){const N=pega(n,k),V=pega(v,k),dN=cobreDia(A,k),dV=cobreDia(B,k);if(!dN||!dV)mov.push(...dN?N:V);else if(certo&&(k<certo[0]||k>certo[1]))mov.push(...V,...aMais(N,V));else mov.push(...N,...borda.has(k)&&(!igual||!aMais(N,V).length)?aMais(V,N):[])}
+  // dias sem extrato no meio do mês ficam anotados, para não contarem como dias sem gasto
+  return{...r,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
+const vizinhas=(o,base)=>{const b=(o.banco||'conta')+(o.cartao?'-cartao':'');return{b,T:[...new Set(base.filter(d=>d.mov).map(d=>d.conta))].filter(c=>c===b||c.startsWith(b+'-')&&/^\d+$/.test(c.slice(b.length+1))).sort()}};
+const contaNova=(o,base)=>{const{b,T}=vizinhas(o,base);if(!T.includes(b))return b;let k=2;while(T.includes(b+'-'+k))k++;return b+'-'+k};
+// extrato do mesmo banco é da mesma conta, a não ser que nos dias em comum os movimentos sejam outros. Só servem de prova os dias que os dois garantem, e só se a conta tem algum movimento neles, porque um mês antigo pode ter um buraco sem marca.
+// compara o valor e também o texto, porque quem reenvia um arquivo depois de um erro de leitura traz os mesmos textos com outros valores
+const contaDe=(o,base=XD)=>{const{b,T}=vizinhas(o,base),[a,z]=o.certo||[o.de,o.ate],casa=(A,B)=>{const M=new Map,O=[];for(const x of A)M.set(x,(M.get(x)||0)+1);for(const x of B)if(M.get(x)>0){M.set(x,M.get(x)-1);O.push(x)}return O};
+  const outra=c=>{const A=[],B=[];for(const d of base){if(d.conta!==c||!d.mov?.length)continue;const i=iniMes(d.mes),D=d.mov.map(m=>i+m[0]-1),p=Math.max(a,Math.min(...D)),q=Math.min(z,Math.max(...D)),F=faixas(d),mete=(L,n,v,t)=>{if(n>=p&&n<=q)L.push({v:n+'|'+v,t:n+'|'+limpa(t||''),d:n>p&&n<q})};d.mov.forEach((m,j)=>mete(A,D[j],m[1],m[2]));for(const m of o.mov)if(mesN(m.n)===d.mes&&cobreDia(F,dom(m.n)))mete(B,m.n,m.v,m.t)}
+    const n=Math.max(A.filter(x=>x.d).length,B.filter(x=>x.d).length);if(!A.length||n<3||casa(A.map(x=>x.v),B.map(x=>x.v)).length>=Math.max(1,.3*Math.min(A.length,B.length)))return false;const t=casa(A.map(x=>x.t),B.map(x=>x.t));return t.length<.6*n||new Set(t.map(x=>x.split('|')[1])).size<3};
+  const S=T.filter(c=>!outra(c));if(!S.length)return contaNova(o,base);
+  // mais de uma pode ser. Fica a que tem mais nomes iguais aos deste extrato
+  if(S.length>1){const t=new Set(o.mov.map(m=>limpa(m.t))),N=new Map(S.map(c=>[c,new Set(base.filter(d=>d.conta===c&&d.mov).flatMap(d=>d.mov.map(m=>limpa(m[2]||''))).filter(x=>t.has(x))).size]));S.sort((x,y)=>N.get(y)-N.get(x))}return S[0]};
+// um mês que só tinha totais dá lugar ao extrato que vem do começo do mês, sem falhar nenhum dia, até onde ele ia
+const substitui=(x,d)=>{if(x.mes!==d.mes||ehCartao(x.conta)||d.fonte==='nubank'&&bancoDa(x.conta)!=='nubank')return false;const[a,z]=faixas(x)[0];return a<=5&&iniMes(d.mes)+z-1>=num(d.ate)};
 // lista do que muda na gaveta de extratos. Vazio quer dizer apagar
 const mudancas=(L,base=XD)=>{const M=new Map,pega=id=>M.has(id)?M.get(id):base.find(d=>d.id===id)||null;for(const{o,conta}of L)for(const d of emMeses(o,conta)){const id=conta+'.'+d.mes,v=pega(id);M.set(id,{...misturaMes(v,d),em:Date.now()})}
   const D=[...base.filter(d=>!M.has(d.id)),...[...M].map(([id,d])=>({id,...d}))].filter(d=>d.mov);
-  for(const d of base)if(!d.mov){const c=D.filter(x=>x.mes===d.mes&&!ehCartao(x.conta)&&(d.fonte!=='nubank'||bancoDa(x.conta)==='nubank'));if(c.some(x=>num(x.ate)>=num(d.ate)&&num(x.de)<=iniMes(d.mes)+4))M.set(d.id,null)}return[...M]};
+  for(const d of base)if(!d.mov&&D.some(x=>substitui(x,d)))M.set(d.id,null);return[...M]};
 const semId=({id,...d})=>d, comMud=(N,b=XD)=>{const M=new Map(N);return[...b.filter(d=>!M.has(d.id)),...N.filter(x=>x[1]).map(([id,d])=>({id,...d}))]};
 // mostra como tudo ficaria, sem guardar nada
 const ensaia=N=>{const v=XD;XD=comMud(N);ultX.k='';reune();const r={MV,CT,X};XD=v;ultX.k='';reune();return r};
-const gravaVarios=async L=>{L=L.map(([id,d])=>[id,d&&JSON.parse(JSON.stringify(d))]);if(colX.varios)return colX.varios(L);for(const[id,d]of L)d?await colX.doc(id).set(d):await colX.doc(id).delete()};
-const guardaMud=async(N,txt)=>{const antes=N.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]});try{await gravaVarios(N)}catch(x){falhou(x);return false}avisa(txt,async()=>{try{await gravaVarios(antes)}catch(x){falhou(x)}});return true};
+const gravaVarios=async(L,c=colX)=>{if(c.varios)return c.varios(L);for(const[id,d]of L)d?await c.doc(id).set(JSON.parse(JSON.stringify(d))):await c.doc(id).delete()};
+// junto guarda ou tira os arquivos originais, e devolve como desfazer
+// conta no aviso o que houve com o arquivo original, quando a pessoa precisa saber
+const comArq=(t,v)=>{const x=v?.falta?'Não deu para guardar o arquivo original':v?.n>1?'Os arquivos originais continuam em Ajustes':v?.n?'O arquivo original continua em Ajustes':'';return x?`${t.replace(/\.$/,'')}. ${x}`:t};
+const guardaMud=async(N,txt,junto)=>{const antes=N.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]});try{await gravaVarios(N)}catch(x){falhou(x);return false}const volta=await junto?.();avisa(comArq(txt,volta),async()=>{try{await gravaVarios(antes);await volta?.()}catch(x){falhou(x)}});return true};
 
 // ---------- abrir arquivos. O app olha o conteúdo e descobre sozinho se é extrato, planilha da B3 ou backup
 const dLei=$('dLei'), corpoLei=$('leC');let LT=[], leNum=0;
-const PORQUE={foto:'Foto não dá para ler. No app do banco, baixe o extrato em PDF, CSV ou OFX.',imagem:'Este PDF é uma foto, sem texto dentro. Baixe em CSV ou OFX, ou o PDF direto do app do banco.',embaralhado:'Este PDF vem com os números embaralhados. Baixe em CSV, Excel ou OFX.',vazio:'O arquivo está vazio.',semmov:'Este extrato não tem nenhum movimento.',formato:'Não é um extrato que eu conheça.',pdf:'Não deu para abrir este PDF.',rede:'O primeiro PDF precisa de internet. Conecte e tente de novo.',senhaerrada:'Senha errada.',senha:'Este arquivo pede senha.',colunas:'Não reconheci as colunas.'};
+const PORQUE={foto:'Foto não dá para ler. No app do banco, baixe o extrato em PDF, CSV ou OFX.',imagem:'Este PDF é uma foto, sem texto dentro. Baixe em CSV ou OFX, ou o PDF direto do app do banco.',embaralhado:'Este PDF vem com os números embaralhados. Baixe em CSV, Excel ou OFX.',vazio:'O arquivo está vazio.',semmov:'Este extrato não tem nenhum movimento.',formato:'Não é um extrato que eu conheça.',pdf:'Não deu para abrir este PDF.',rede:'O primeiro PDF precisa de internet. Conecte e tente de novo.',senhaerrada:'Senha errada.',senha:'Este arquivo pede senha.',colunas:'Não reconheci as colunas.',movb3:'Esse é o extrato de Movimentação. Abra o de Posição ou o de Negociação.',negvazia:'Essa planilha de Negociação não tem nenhuma compra ou venda.'};
 const siglaB=n=>n.length<4?n:/ /.test(n)?n.split(/[ ,]+/).filter(p=>!PEQ.has(p.toLowerCase())).slice(0,2).map(p=>p[0].toUpperCase()).join(''):n.slice(0,2);
 const seloB=c=>{const e=el('span','selB',siglaB(nomeBanco(bancoDa(c))));if(ehCartao(c))e.classList.add('cart');return e};
-const abreArquivos=async F=>{F=[...F];if(!F.length||!colX)return;const k=++leNum;LT=F.map(f=>({f,L:null,e:null}));mostraLei();if(!dLei.open){dLei.showModal();$('leT').focus({preventScroll:true})}
-  const B3=[];for(const t of LT){await leUm(t);if(k!==leNum)return;if(t.fim){dLei.close();return t.fim()}if(t.b3)B3.push(t.f);mostraLei()}
+// o arquivo vai inteiro para a memória de uma vez, porque no celular o que vem de outro app pode deixar de abrir logo depois
+const naMao=async f=>f.size>3e7?f:new File([await f.arrayBuffer()],f.name,{type:f.type,lastModified:f.lastModified});
+const abreArquivos=async(F,hj)=>{F=[...F];if(!F.length||!colX)return;const k=++leNum;LT=F.map(f=>({f,hj,L:null,e:null}));mostraLei();if(!dLei.open){dLei.showModal();$('leT').focus({preventScroll:true})}
+  const B3=[];for(const t of LT){await leUm(t);if(k!==leNum)return;if(t.fim){dLei.close();return t.fim()}if(t.b3)B3.push(t);mostraLei()}
   if(B3.length){LT=LT.filter(t=>!t.b3);if(!LT.length)dLei.close();if(!an)avisa('Registre dois totais ou restaure um backup antes de abrir a planilha.');else await leArquivosB3(B3)}mostraLei()};
-const leUm=async(t,senha)=>{t.e=null;t.R=null;try{const b=new Uint8Array(await t.f.slice(0,4).arrayBuffer());if(b[0]===80&&b[1]===75)try{await leB3(await t.f.arrayBuffer());t.b3=true;return}catch{}
-    const r=await LE.abre(t.f,senha);if(r.json||r.texto){const o=r.json||await leTexto(r.texto);if(o?.app==='patrimonio'&&o.tipo==='extratos'){t.fim=()=>juntaPacote(o);return}if(o?.app==='patrimonio'){t.fim=()=>restauraBackup(t.f);return}throw Error('formato')}
-    t.L=r.L.flatMap(o=>o.linhas&&porCol(o.linhas,t.f.name)||[o]).map(comConta)}
-  catch(x){const c=x?.message;t.e=PORQUE[c]?c:'formato';if(c==='colunas'&&x.R?.length){const L=porCol(x.R,t.f.name);if(L){t.e=null;t.L=L.map(comConta)}else t.R=x.R}}};
-const comConta=o=>({o,conta:o.banco?contaDe(o):null}), porCol=(R,nome)=>{const P=cfg.col?.[assina(R)],L=P&&LE.comColunas(R,P,nome);if(L)for(const o of L)o.linhas=R;return L||null};
+// lê um extrato, já com as colunas que a pessoa ensinou. hj é o dia em que o arquivo foi aberto pela primeira vez
+const leExt=async(f,senha,lePdf,hj)=>{try{const r=await LE.abre(f,senha,lePdf,hj);if(r.L)r.L=r.L.flatMap(o=>o.linhas&&porCol(o.linhas,f.name,hj)||[o]);return r}catch(x){const L=x?.message==='colunas'&&x.R?.length&&porCol(x.R,f.name,hj);if(L)return{L};throw x}};
+const leUm=async(t,senha)=>{t.e=null;t.R=null;t.pg=null;try{t.f=await naMao(t.f);const b=new Uint8Array(await t.f.slice(0,4).arrayBuffer());
+    if(b[0]===80&&b[1]===75)try{t.b3=await leB3(await t.f.arrayBuffer());return}catch(x){if(x?.mov||x?.nego)throw Error(x.mov?'movb3':'negvazia')}
+    // PDF com senha abre só agora. As páginas lidas ficam para o app poder ler de novo sem guardar a senha
+    const r=await leExt(t.f,senha,senha?async(b,s)=>{const P=await LE._.pdfTexto(b,s);(t.pg??=[]).push(P);return P}:undefined,t.hj);
+    if(r.json||r.texto){const o=r.json||await leTexto(r.texto);if(o?.app==='patrimonio'&&o.tipo==='extratos'){t.fim=()=>juntaPacote(o,t.f);return}if(o?.app==='patrimonio'){t.fim=()=>restauraBackup(t.f);return}throw Error('formato')}
+    poeL(t,r.L)}
+  catch(x){const c=x?.message;t.e=PORQUE[c]?c:'formato';if(c==='colunas'&&x.R?.length)t.R=x.R}};
+// cada extrato aberto conta para os seguintes, porque dois do mesmo banco abertos juntos podem ser de contas diferentes
+const juntos=()=>{const J=LT.flatMap(t=>t.L||[]).filter(j=>j.conta);return J.length?comMud(mudancas(J)):XD};
+const contaJ=o=>{const c=contaDe(o,juntos()),n=o.ofx?.conta;return n&&LT.some(t=>t.L?.some(j=>j.conta===c&&j.o.ofx?.conta&&j.o.ofx.conta!==n))?contaNova(o,juntos()):c};
+const poeL=(t,L)=>{t.L=[];for(const o of L)t.L.push({o,auto:o.banco||null,conta:o.banco?contaJ(o):null})};
+const porCol=(R,nome,hj)=>{const P=cfg.col?.[assina(R)],L=P&&LE.comColunas(R,P,nome,hj);if(L)for(const o of L)o.linhas=R;return L||null};
 // o mesmo arquivo do mesmo banco vem sempre com as mesmas colunas, então a resposta da pessoa vale para os próximos
 const assina=R=>{const r=R.find(r=>r.filter(c=>LE.texto(c)).length>2)||[];return r.length+'|'+r.map(c=>/\d/.test(LE.texto(c))?'':LE.chave(c)).join('|').slice(0,160)};
 const statusDe=o=>{const c=o.conf;if(c?.ok)return['bom',c.como==='fatura'?'Confere com o total da fatura':c.como==='totais'?'Confere com os totais':'Confere com o saldo'];if(c&&c.R?.length){const d=soma(c.R.map(r=>Array.isArray(r)?r.at(-1):0));return['ale',Math.abs(d)>=.005?`${rs2(Math.abs(d))} de diferença para o saldo. Tente outro formato.`:'Não bate com o saldo. Tente outro formato.']}return['info','Sem saldo para conferir']};
@@ -1514,7 +1568,7 @@ const mostraLei=()=>{const lendo=LT.some(t=>!t.L&&!t.e&&!t.b3),J=LT.flatMap(t=>t
   const G=new Map;for(const j of J){const c=j.conta||Symbol();(G.get(c)||G.set(c,[]).get(c)).push(j)}
   for(const[c,A]of G){const os=A.map(a=>a.o),S=os.map(statusDe),r=S.find(s=>s[0]==='ale')||(S.every(s=>s[0]==='bom')?S[0]:S.find(s=>s[0]==='info')),a=Math.min(...os.map(o=>o.de)),b=Math.max(...os.map(o=>o.ate)),n=soma(os.map(o=>o.mov.length)),d=el('div','leL'),nm=typeof c==='string';
     d.append(nm?seloB(c):selo('info'),par(nm?nomeBanco(c):'De qual banco é?',`${perTx(a,b)}, ${n} ${n>1?'movimentos':'movimento'}`),selo(r[0]));d.lastChild.title=r[1];const w=el('p','leS '+r[0],r[1]);d.append(w);
-    if(!nm){const s=el('select'),z=new Option('Escolha','');s.append(z,...BANCOS.slice(0,17).map(b=>new Option(b[1],b[0])),new Option('Outro banco','outro'));s.setAttribute('aria-label','Banco deste extrato');const poeB=v=>{for(const j of A){j.o.banco=v;j.conta=contaDe(j.o)}mostraLei()},f=el('form','leP'),i=el('input'),cx=el('span','cx');f.hidden=true;i.placeholder='Nome do banco';i.setAttribute('aria-label','Nome do banco');i.autocomplete='off';i.maxLength=24;cx.append(i);f.append(cx,el('button','bt','Pronto'));
+    if(!nm){const s=el('select'),z=new Option('Escolha','');s.append(z,...BANCOS.slice(0,17).map(b=>new Option(b[1],b[0])),new Option('Outro banco','outro'));s.setAttribute('aria-label','Banco deste extrato');const poeB=v=>{for(const j of A){j.o.banco=v;j.conta=contaJ(j.o)}mostraLei()},f=el('form','leP'),i=el('input'),cx=el('span','cx');f.hidden=true;i.placeholder='Nome do banco';i.setAttribute('aria-label','Nome do banco');i.autocomplete='off';i.maxLength=24;cx.append(i);f.append(cx,el('button','bt','Pronto'));
       // o banco que a pessoa escreve vira uma conta com nome próprio, sem traço para não se confundir com cartão ou segunda conta
       f.onsubmit=e=>{e.preventDefault();const n=i.value.trim(),c=bancoEm(limpa(n))||limpa(n).replace(/[^a-z0-9]/g,'').slice(0,20);if(!c)return i.focus();if(!BANCOS.some(b=>b[0]===c))salvaCfg({bancos:{...cfg.bancos,[c]:n}});poeB(c)};
       s.onchange=()=>{f.hidden=s.value!=='outro';if(s.value==='outro')i.focus();else if(s.value)poeB(s.value)};d.append(s,f)}
@@ -1523,12 +1577,13 @@ const mostraLei=()=>{const lendo=LT.some(t=>!t.L&&!t.e&&!t.b3),J=LT.flatMap(t=>t
     O.push(d)}
   for(const t of LT)if(t.e){const d=el('div','leL'),r=t.e==='senha'||t.e==='senhaerrada';d.append(selo(r||t.R?'info':'ale',r?'senha':t.R?'info':'ale'),par(t.f.name||'Arquivo',PORQUE[t.e]));if(r){const f=el('form','leP'),i=el('input'),b=el('button','bt','Abrir'),c=el('span','cx');i.type='password';i.autocomplete='off';i.setAttribute('aria-label','Senha do arquivo');i.placeholder='Senha do arquivo';c.append(i);f.append(c,b);f.onsubmit=async e=>{e.preventDefault();if(!i.value)return;b.disabled=true;await leUm(t,i.value);mostraLei()};d.append(f)}else if(t.R)d.append(mapaCol(t));O.push(d)}
     else if(!t.L&&!t.b3){const d=el('div','leL lendo');d.append(selo('info','abrir'),par(t.f.name||'Arquivo','Lendo'),el('i'));O.push(d)}
-  const R=[];if(tudo){const N=mudancas(J),e=ensaia(N),ids=new Set(J.map(j=>j.conta)),dentro=m=>J.some(j=>j.conta===m.c&&m.n>=j.o.de&&m.n<=j.o.ate),M=e.MV.filter(dentro),g=soma(M.filter(m=>m.gasto).map(m=>-m.v)),ent=soma(M.filter(m=>['renda','bolsa','aporte'].includes(m.tp)).map(m=>m.v)),pr=M.filter(m=>m.tp==='propria'),li=pr.filter(m=>m.par&&(m.v<0||!dentro(m.par))),dl=el('dl','fichas fic3'),pv=soma(pr.filter(m=>m.v<0||!m.par||!dentro(m.par)).map(m=>Math.abs(m.v))),fv=soma(M.filter(m=>m.tp==='invest').map(m=>Math.abs(m.v)));
+  const R=[];if(tudo){const N=mudancas(J),e=ensaia(N),ids=new Set(J.map(j=>j.conta)),dentro=m=>J.some(j=>j.conta===m.c&&(m.n>=j.o.de?m.n<=j.o.ate:j.o.mov.some(x=>x.n===m.n&&x.v===m.v&&x.t===m.t))),M=e.MV.filter(dentro),g=soma(M.filter(m=>m.gasto).map(m=>-m.v)),ent=soma(M.filter(m=>['renda','bolsa','aporte'].includes(m.tp)).map(m=>m.v)),pr=M.filter(m=>m.tp==='propria'),li=pr.filter(m=>m.par&&(m.v<0||!dentro(m.par))),dl=el('dl','fichas fic3'),pv=soma(pr.filter(m=>m.v<0||!m.par||!dentro(m.par)).map(m=>Math.abs(m.v))),fv=soma(M.filter(m=>m.tp==='invest').map(m=>Math.abs(m.v)));
     dl.append(...[['Gastos',g],['Entrou',ent],['Entre contas',pv],['Investido ou resgatado',fv]].filter(([,v],i)=>v>=.5&&(i<3||g+ent+pv<.5)).map(([a,v])=>ficha(a,rs(v))));if(dl.children.length)R.push(dl);
+    const some=soma(N.map(([id,d])=>{const v=XD.find(x=>x.id===id);return d&&v?.mov?Math.max(0,v.mov.length-d.mov.length):0}));if(some>2)R.push(el('p','nota',`${some} movimentos já guardados não estão neste arquivo e vão sair.`));
     if(li.length){const l=el('div','rotas');l.append(...li.slice(-4).reverse().map(m=>{const a=m.v<0?m:m.par,b=a.par;return rotaL(a.c,b.c,rs(-a.v),a.n===b.n?`Saiu e entrou em ${dm(a.n)}`:`Saiu em ${dm(a.n)} e entrou em ${dm(b.n)}`,true)}));R.push(l)}
     const ap=M.filter(m=>m.tp==='aporte'&&!R0(m));if(ap.length)R.push(el('p','nota',`${rs(ap[0].v)} de ${dmy(ap[0].n)} ficou de fora. Registre como aporte.`));
     if(!cfg.nome){const l=el('label','','Seu nome no extrato'),c=el('span','cx'),i=el('input');i.autocomplete='name';i.onchange=()=>{salvaCfg({nome:i.value.trim()});mostraLei()};c.append(i);l.append(c,el('small','','Serve para reconhecer transferência sua.'));R.push(l)}
-    $('leG').onclick=async()=>{const fm=fechaMes();dLei.close();leNum++;{const B=J.filter(j=>!ehCartao(j.conta)&&j.o.mov.length);mesAb=mesN(Math.max(...(B.length?B:J).map(j=>j.o.ate)))}if(await guardaMud(N,J.length>1?`${J.length} extratos guardados`:'Extrato guardado')){location.hash='meses';if(fm&&!fechaMes())setTimeout(()=>avisa(`${MES[+fm.m.slice(5)-1][0].toUpperCase()+MES[+fm.m.slice(5)-1].slice(1)} está fechado`),4600)}}}
+    $('leG').onclick=async()=>{const fm=fechaMes();dLei.close();leNum++;{const B=J.filter(j=>!ehCartao(j.conta)&&j.o.mov.length);mesAb=mesN(Math.max(...(B.length?B:J).map(j=>j.o.ate)))}const Q=LT;if(await guardaMud(N,J.length>1?`${J.length} extratos guardados`:'Extrato guardado',()=>arq?.extratos(Q))){location.hash='meses';if(fm&&!fechaMes())setTimeout(()=>avisa(`${MES[+fm.m.slice(5)-1][0].toUpperCase()+MES[+fm.m.slice(5)-1].slice(1)} está fechado`),4600)}}}
   $('leG').hidden=!tudo;corpoLei.replaceChildren(...O,...R)};
 const R0=m=>R.some(r=>r.aporte>=m.v&&Math.abs(r.n-m.n)<45);
 // o aviso de fechada chega um pouco depois, quando a janela já pode estar aberta com outro arquivo
@@ -1541,14 +1596,14 @@ const semLado=U=>{const Q=U.flatMap(j=>j.o.mov.filter(m=>m.u)),sabe=U.every(j=>j
 const PAPEIS=[['','Ignorar'],['n','Data'],['x','Descrição'],['v','Valor'],['c','Entrou'],['d','Saiu'],['s','Saldo']];
 const mapaCol=t=>{const R=t.R.filter(r=>r.filter(c=>LE.texto(c)).length>2),k=Math.max(0,Math.floor(R.length/2)-2),A=R.slice(k,k+3),n=Math.min(9,Math.max(...A.map(r=>r.length))),w=el('div','mapaC'),T=el('table'),h=el('tr'),S=[],b=el('button','bt fio','Ler com estas colunas'),e=el('p','erro','Escolha pelo menos a data e um valor.');e.hidden=true;
   for(let i=0;i<n;i++){const s=el('select'),d=el('th'),v=A.map(r=>r[i]).filter(c=>LE.texto(c));s.append(...PAPEIS.map(([a,b])=>new Option(b,a)));s.setAttribute('aria-label',`O que é a coluna ${i+1}`);s.value=!v.length?'':v.every(c=>LE.data(c)!=null)?'n':v.every(c=>LE.din(c,typeof c!=='number'))?'v':v.every(c=>/[a-z]{3}/i.test(LE.texto(c)))?'x':'';if(s.value&&s.value!=='x'&&S.some(q=>q.value===s.value))s.value=s.value==='v'?'s':'';S.push(s);d.append(s);h.append(d)}
-  T.append(h,...A.map(r=>{const l=el('tr');for(let i=0;i<n;i++)l.append(el('td','',LE.texto(r[i])));return l}));b.type='button';b.onclick=()=>{const P=S.map(s=>s.value),L=P.includes('n')&&['v','c','d'].some(p=>P.includes(p))&&LE.comColunas(t.R,P,t.f.name);if(!L){e.hidden=false;return}salvaCfg({col:{...cfg.col,[assina(t.R)]:P}});for(const o of L)o.linhas=t.R;t.e=null;t.R=null;t.L=L.map(comConta);mostraLei()};
+  T.append(h,...A.map(r=>{const l=el('tr');for(let i=0;i<n;i++)l.append(el('td','',LE.texto(r[i])));return l}));b.type='button';b.onclick=()=>{const P=S.map(s=>s.value),L=P.includes('n')&&['v','c','d'].some(p=>P.includes(p))&&LE.comColunas(t.R,P,t.f.name,t.hj);if(!L){e.hidden=false;return}salvaCfg({col:{...cfg.col,[assina(t.R)]:P}});for(const o of L)o.linhas=t.R;t.e=null;t.R=null;poeL(t,L);mostraLei()};
   const q=el('div','rolaC');q.append(T);w.append(q,e,b);return w};
 // o que a pessoa escolheu fica. O que veio de um arquivo anterior dá lugar ao novo
 const mescla=(novo={},meu={},velho={})=>{const r={...meu};for(const k in velho)if(r[k]===velho[k]&&!(k in novo))delete r[k];for(const k in novo)if(!(k in r)||r[k]===velho[k])r[k]=novo[k];return r};
 // pacote com vários meses, as categorias e o nome de cada compra. Soma ao que existe, sem trocar o resto
-const juntaPacote=async o=>{const N=Object.entries(o.extrato||{}).filter(([,d])=>/^\d{4}-\d\d$/.test(d?.mes)&&Array.isArray(d.mov)),M=new Map;if(!N.length)return avisa('Esse arquivo não tem extratos.');for(const[id,d]of N)M.set(id,{...misturaMes(XD.find(x=>x.id===id),d),em:Date.now()});
-  for(const d of XD)if(!d.mov&&d.fonte!=='mao'&&[...M.values()].some(x=>x.mes===d.mes&&bancoDa(x.conta)==='nubank'&&x.ate>=d.ate))M.set(d.id,null);else if(d.fonte==='mao'&&[...M.values()].some(x=>x.mes===d.mes&&x.ate>=d.ate))M.set(d.id,null);
-  const k=[...new Set(N.map(([,d])=>d.mes))].sort();if(o.cat||o.nota)salvaCfg({cat:mescla(o.cat,cfg.cat,o.antes?.cat),nota:mescla(o.nota,cfg.nota,o.antes?.nota)});mesAb=k.at(-1);if(await guardaMud([...M],`${new Set(N.filter(([,d])=>d.mov.length).map(([,d])=>d.mes)).size} meses de gastos prontos`))location.hash='meses'};
+const juntaPacote=async(o,f)=>{const N=Object.entries(o.extrato||{}).filter(([,d])=>/^\d{4}-\d\d$/.test(d?.mes)&&Array.isArray(d.mov)),M=new Map;if(!N.length)return avisa('Esse arquivo não tem extratos.');for(const[id,d]of N)M.set(id,{...misturaMes(XD.find(x=>x.id===id),d),em:Date.now()});
+  {const D=[...M.values()];for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))M.set(d.id,null)}
+  const k=[...new Set(N.map(([,d])=>d.mes))].sort();if(o.cat||o.nota)salvaCfg({cat:mescla(o.cat,cfg.cat,o.antes?.cat),nota:mescla(o.nota,cfg.nota,o.antes?.nota)});mesAb=k.at(-1);if(await guardaMud([...M],`${new Set(N.filter(([,d])=>d.mov.length).map(([,d])=>d.mes)).size} meses de gastos prontos`,()=>f&&arq?.guarda([[f,{tipo:'pacote',sai:N}]])))location.hash='meses'};
 
 // ---------- para onde o dinheiro foi, mês a mês
 const mesesDet=()=>Object.keys(GX).sort(), somaCat=(m,k)=>k?GX[m]?.[k]||0:soma(Object.values(GX[m]||{}));
@@ -1624,7 +1679,7 @@ const rotas=(R,tem)=>{if(!muda('roL',R,[...tem],oculto))return;$('roT').hidden=!
 const artigo=c=>{const n=nomeBanco(bancoDa(c));return(/^(Nubank|XP|Caixa|Rico|Clear|Avenue|Binance|Stone|Cora|Warren|Toro|Órama|Genial)$/.test(n)?'da ':'do ')+n};
 const abreConta=c=>{const C=CT.find(x=>x.c===c),L=MV.filter(m=>m.c===c&&m.tp==='propria').sort((a,b)=>b.n-a.n).slice(0,40);if(!C)return;poe('cnT',nomeBanco(c));poe('cnS',`${dmy(C.ini)} a ${dmy(C.ate)}, ${MV.filter(m=>m.c===c).length} movimentos`);$('cnI').replaceChildren(seloB(c));
   $('cnL').replaceChildren(...L.map(m=>{const a=m.v<0?m:m.par,b=m.v<0?m.par:m;return lin(m.v<0?`Para ${m.par?nomeBanco(m.par.c):m.o?nomeBanco(m.o):'outra conta sua'}`:`De ${m.par?nomeBanco(m.par.c):m.o?nomeBanco(m.o):'outra conta sua'}`,rs2(Math.abs(m.v)),{s:m.par?a.n===b.n?`${dmy(m.n)}, saiu e entrou`:`Saiu em ${dm(a.n)}, entrou em ${dm(b.n)}`:dmy(m.n)})}));$('cnH').hidden=!L.length;
-  $('bApCon').onclick=async()=>{dCon.close();await guardaMud(XD.filter(d=>d.mov&&d.conta===c).map(d=>[d.id,null]),`${nomeBanco(c)} apagado`)};dCon.showModal();$('cnT').focus({preventScroll:true})}, dCon=$('dCon');
+  $('bApCon').onclick=async()=>{dCon.close();await guardaMud(XD.filter(d=>d.mov&&d.conta===c).map(d=>[d.id,null]),`${nomeBanco(c)} apagado`,()=>arq?.tiraConta(c))};dCon.showModal();$('cnT').focus({preventScroll:true})}, dCon=$('dCon');
 
 $('fExt').addEventListener('change',e=>{const F=[...e.target.files];e.target.value='';abreArquivos(F)});
 
@@ -1669,28 +1724,34 @@ $('bOlho').onclick=()=>{oculto=!oculto;guarda('pat-oculto',oculto?1:0);olho();do
 
 // ---------- só na versão fora do Claude. Backup, instalação, taxas do Banco Central e arquivos recebidos
 $('pS').closest('.mar').hidden=true;
+// a marca desta versão do app. Só vale se o texto que veio for o que está rodando
+const AQ=claude.arquivos, VERSAO=fetch('app.js').then(r=>r.text()).then(t=>AQ&&[leB3,LE.abre,LE.comColunas,...Object.values(LE._),emMeses,misturaMes].every(f=>t.includes(String(f)))?AQ.resumo(t):null).catch(()=>null);
+// um objeto como texto curto, e a volta
+const aperta=async o=>{const b=new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());let s='';for(const x of b)s+=String.fromCharCode(x);return btoa(s)};
+const solta=async t=>JSON.parse(await new Response(new Blob([Uint8Array.from(atob(t),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
 const baixa=f=>{const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2e4)};
 // o Android recusa compartilhar arquivo .json e aceita .txt. Se o compartilhar falhar por qualquer motivo, o arquivo é baixado
 const salvaBackup=async()=>{try{
-  const t=JSON.stringify(await claude.backup()),nome=`patrimonio-${iso(hoje())}`,f=new File([t],nome+'.txt',{type:'text/plain'});let foi=false;
+  const b=await claude.backup({tudo:true}).catch(()=>claude.backup()),falta=b.faltou?` ${b.faltou>1?`${b.faltou} arquivos originais não couberam`:'Um arquivo original não coube'} nele.`:'',t=JSON.stringify(b),nome=`patrimonio-${iso(hoje())}`,f=new File([t],nome+'.txt',{type:'text/plain'});let foi=false;
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))try{await navigator.share({files:[f],title:'Backup do patrimônio'});foi=true}catch(e){if(e?.name==='AbortError')return}
   if(!foi)baixa(new File([t],nome+'.json',{type:'application/json'}));
-  guarda('pat-salvo',Date.now());mostra();avisa(foi?'Backup enviado':'Backup baixado. Procure na pasta Downloads.')}catch{avisa('Não deu para salvar o backup. Use Copiar backup.')}};
+  guarda('pat-salvo',Date.now());mostra();avisa(foi?falta?`Backup enviado.${falta}`:'Backup enviado':'Backup baixado. Procure na pasta Downloads.'+falta)}catch{avisa('Não deu para salvar o backup. Use Copiar backup.')}};
 // o mesmo backup como texto, para colar no app em outro aparelho
-const copiaBackup=async()=>{try{const b=new Uint8Array(await new Response(new Blob([JSON.stringify(await claude.backup())]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());let s='';for(const x of b)s+=String.fromCharCode(x);
-  await navigator.clipboard.writeText('PAT1.'+btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''));avisa('Backup copiado. No outro aparelho, toque em Colar.')}catch{avisa('Este aparelho não deixou copiar. Use Salvar backup.')}};
+const copiaBackup=async()=>{try{await navigator.clipboard.writeText('PAT1.'+(await aperta(await claude.backup())).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''));avisa(`Backup copiado. No outro aparelho, toque em Colar.${nArq?' Os arquivos originais só vão no Salvar backup.':''}`)}catch{avisa('Este aparelho não deixou copiar. Use Salvar backup.')}};
 const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
 // o backup também pode vir como texto copiado. PAT1 é o mesmo conteúdo comprimido
-const leTexto=async t=>{t=String(t||'').trim();if(t.startsWith('{'))return JSON.parse(t);const m=/PAT1\.([\w-]+)/.exec(t.replace(/\s+/g,''));if(!m)throw Error('formato');
-  const b=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())};
-const restauraDe=async(o,s)=>{const antes=await claude.restaura(o,s);if(antes)try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}sessionStorage.setItem('pat-volta','1');location.replace(location.pathname)};
+const leTexto=async t=>{t=String(t||'').trim();if(t.startsWith('{'))return JSON.parse(t);const m=/PAT1\.([\w-]+)/.exec(t.replace(/\s+/g,''));if(!m)throw Error('formato');return solta(m[1].replace(/-/g,'+').replace(/_/g,'/'))};
+// o que havia antes fica guardado até a página abrir de novo, para dar para desfazer
+const recomeca=async(antes,m)=>{if(antes)try{await claude.guardaDesfaz(antes)}catch{try{sessionStorage.setItem('pat-antes',JSON.stringify(antes))}catch{}}sessionStorage.setItem('pat-volta',m);location.replace(location.pathname)};
+const restauraDe=async(o,s)=>recomeca(await claude.restaura(o,s),'Backup restaurado'), PQB={novo:'Esse backup é de uma versão mais nova do app. Atualize e tente de novo.',espaco:'Não coube neste aparelho. Nada mudou.'};
 const restauraTexto=async t=>{const o=await leTexto(t);try{await restauraDe(o)}catch(e){if(e?.message!=='senha')throw e;dCola.close();abreSenha('backup',o)}};
-const restauraBackup=async a=>{try{await restauraTexto(await a.text())}catch{avisa('Esse arquivo não é um backup deste app.')}};
+const restauraBackup=async a=>{try{await restauraTexto(await a.text())}catch(e){avisa(PQB[e?.message]||'Esse arquivo não é um backup deste app.')}};
 const dCola=el('dialog'),fCola=el('form'),tCola=el('textarea'),eCola=el('p','erro','Esse texto não é um backup. Copie de novo, inteiro.');dCola.id='dCola';fCola.noValidate=true;tCola.id='tCola';tCola.rows=5;tCola.autocomplete='off';tCola.spellcheck=false;tCola.style.cssText='width:100%;border:1.5px solid var(--cinza);border-radius:16px;padding:12px 15px;background:var(--bg);font-size:15px;line-height:1.4;resize:none';eCola.hidden=true;eCola.setAttribute('role','alert');
 {const h=el('h2','','Colar backup'),l=el('label','','Texto do backup'),b=el('div','bts'),ok=el('button','bt','Carregar'),no=el('button','bt fio','Cancelar');h.tabIndex=-1;h.id='colT';dCola.setAttribute('aria-labelledby','colT');l.append(tCola);no.type='button';no.onclick=()=>dCola.close();b.append(ok,no);fCola.append(h,el('p','','Toque no campo, segure e escolha Colar.'),l,eCola,b);dCola.append(fCola);document.body.append(dCola)}
-fCola.onsubmit=async e=>{e.preventDefault();try{await restauraTexto(tCola.value)}catch{eCola.hidden=false}};
+const erroCola=e=>{eCola.textContent=PQB[e?.message]||'Esse texto não é um backup. Copie de novo, inteiro.';eCola.hidden=false};
+fCola.onsubmit=async e=>{e.preventDefault();try{await restauraTexto(tCola.value)}catch(x){erroCola(x)}};
 // o campo abre na hora. Se o navegador deixar ler o que foi copiado, o backup entra sem precisar colar
-const colaBackup=async()=>{tCola.value='';eCola.hidden=true;dCola.showModal();tCola.focus();let t='';try{t=await navigator.clipboard.readText()}catch{return}if(!dCola.open||tCola.value||!/^\s*\{|PAT1\./.test(t))return;tCola.value=t;try{await restauraTexto(t)}catch{eCola.hidden=false}};
+const colaBackup=async()=>{tCola.value='';eCola.hidden=true;dCola.showModal();tCola.focus();let t='';try{t=await navigator.clipboard.readText()}catch{return}if(!dCola.open||tCola.value||!/^\s*\{|PAT1\./.test(t))return;tCola.value=t;try{await restauraTexto(t)}catch(x){erroCola(x)}};
 fBack.addEventListener('change',e=>{const a=e.target.files[0];e.target.value='';if(a)restauraBackup(a)});
 
 // instalar na tela inicial
@@ -1718,9 +1779,9 @@ const MODOS={cria:['Criar senha','Protege o app e os backups. Não há como recu
 const mostraS=v=>{for(const k in CS)CS[k].i.type=v?'text':'password';vSen.textContent=v?'Esconder senha':'Mostrar senha'};vSen.onclick=()=>mostraS(CS.nova.i.type==='password');
 const abreSenha=(m,o)=>{modoS=m;backS=o;const[t,p,c,b]=MODOS[m];tSen.textContent=t;pSen.textContent=p;oSen.textContent=b;ERS.hidden=true;mostraS(false);for(const k in CS){CS[k].l.hidden=!c.includes(k);CS[k].i.value=''}CS.atual.t.textContent=m==='backup'?'Senha':'Senha atual';CS.nova.t.textContent=m==='cria'?'Senha':'Senha nova';CS.repete.t.textContent='Repita a senha';dSen.showModal();CS[c[0]].i.focus()};
 fSen.onsubmit=async e=>{e.preventDefault();const v=k=>CS[k].i.value,er=(t,k)=>{ERS.textContent=t;ERS.hidden=false;CS[k].i.focus()},m=modoS;ERS.hidden=true;
-  if((m==='cria'||m==='troca')){if(v('nova').length<6)return er('Use pelo menos 6 caracteres.','nova');if(v('nova')!==v('repete'))return er('As duas senhas estão diferentes.','repete')}
+  if((m==='cria'||m==='troca')){if(v('nova').length<8)return er('Use pelo menos 8 caracteres.','nova');if(v('nova')!==v('repete'))return er('As duas senhas estão diferentes.','repete')}
   if(oSen.disabled)return;const t=oSen.textContent;oSen.disabled=true;oSen.textContent='Aguarde';
-  try{if(m==='backup'){try{await restauraDe(backS,v('atual'))}catch{er('Senha errada.','atual')}return}
+  try{if(m==='backup'){try{await restauraDe(backS,v('atual'))}catch(x){er(PQB[x?.message]||(x?.message==='formato'?'A senha está certa, mas esse backup está danificado.':'Senha errada.'),'atual')}return}
     if(m!=='cria'&&!await SN.confere(v('atual')))return er('Senha errada.','atual');
     if(m==='tira'){await SN.tira();dSen.close();mostra();return avisa('Senha desligada')}
     await SN.cria(v('nova'));dSen.close();mostra();avisa(m==='cria'?'Senha criada':'Senha trocada');if(m==='cria'&&await SN.podeDigital())menuS([['Usar a digital','Abre o app com um toque no sensor',ligaD]],'Abrir com a digital','A senha continua valendo.','Agora não')
@@ -1732,45 +1793,143 @@ dMen.id='dMen';dMen.setAttribute('aria-labelledby','menT');document.body.append(
 const ajusteS=async()=>{if(!SN.ligada())return abreSenha('cria');const L=[['Trocar senha','Pede a senha atual',()=>abreSenha('troca')]];
   if(SN.digital())L.push(['Não usar mais a digital','Fica só a senha',async()=>{await SN.tiraDigital();avisa('Digital desligada')}]);else if(await SN.podeDigital())L.push(['Usar a digital','Abre o app com um toque no sensor',ligaD]);
   L.push(['Desligar senha','Pede a senha atual',()=>abreSenha('tira')]);menuS(L,'Senha do app','Pede ao abrir e depois de 5 minutos fora.')};
-maisAjustes.push(()=>{const t=pega('pat-foco',0);return['Taxas','mercado','Projeções do mercado',`Focus de ${dmy(num(foco().d))}${t?`, conferido em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''}`,()=>{location.hash='juros'}]});
+maisAjustes.push(()=>{const t=pega('pat-foco',0);return['Taxas','mercado','Projeções do mercado',`Focus de ${dmy(num(foco().d))}${t?`, conferido em ${dmy(diaDo(t))}`:''}`,()=>{location.hash='juros'}]});
 maisAjustes.push(()=>['App','senha','Senha do app',SN.ligada()?'Ligada'+(SN.digital()?', com digital':''):'Desligada',ajusteS]);
 addEventListener('pat-falhou',()=>avisa('Este aparelho não deixou guardar. Faça um backup.'));
-notas.cdi=()=>{const t=pega('pat-taxas',0);return t?`, conferido em ${dmy(Math.floor((t-new Date().getTimezoneOffset()*6e4)/864e5))}`:''};
+notas.cdi=()=>{const t=pega('pat-taxas',0);return t?`, conferido em ${dmy(diaDo(t))}`:''};
 // convite para proteger, depois que a instalação se resolveu
 const cSen=el('div','convite');cSen.id='cSen';cSen.hidden=true;{const b=el('div','bts'),s=el('button','bt','Criar senha'),n=el('button','lk','Agora não');s.type=n.type='button';s.style.margin='0';s.onclick=()=>abreSenha('cria');n.onclick=()=>{guarda('pat-semsenha',1);mostra()};b.append(s,n);cSen.append(el('h2','','Proteja com senha'),el('p','','Com ela, nem quem pegar seu celular desbloqueado vê seus números.'),b);cInst.after(cSen)}
 ganchos.push(()=>{cSen.hidden=!R.length||SN.ligada()||!!pega('pat-semsenha',0)||!cInst.hidden||!(esperou||instalado()||pega('pat-inst',0))});
 
 const botaoLinha=(t,s,f,n)=>{const a=linhaLink('info',t,s,'#resumo',n);a.onclick=e=>{e.preventDefault();f()};return a};
-maisAvisos.push(()=>{const s=pega('pat-salvo',0),m=pega('pat-mudou',0);return m>s&&Date.now()-s>30*864e5&&botaoLinha('Faça um backup','Seus dados só existem neste aparelho',salvaBackup,'abrir')});
+maisAvisos.push(()=>{const s=pega('pat-salvo',0),m=pega('pat-mudou',0);return m>s&&Date.now()-s>(claude.firme===false?7:30)*864e5&&botaoLinha('Faça um backup','Seus dados só existem neste aparelho',salvaBackup,'abrir')});
 maisAjustes.push(()=>convite&&!instalado()&&['App','instala','Instalar na tela inicial','Abre com um toque e funciona sem internet',instala]);
-maisAjustes.push(()=>{const s=pega('pat-salvo',0);return['Backup','salva','Salvar backup',s?`Último em ${dmy(Math.floor((s-new Date().getTimezoneOffset()*6e4)/864e5))}`:'Um arquivo com tudo',salvaBackup]});
+maisAjustes.push(()=>{const s=pega('pat-salvo',0);return['Backup','salva','Salvar backup',s?`Último em ${dmy(diaDo(s))}`:'Um arquivo com tudo',salvaBackup]});
 maisAjustes.push(()=>['Backup','copia','Copiar backup','Como texto, para outro aparelho',copiaBackup]);
 maisAjustes.push(()=>['Backup','volta','Restaurar backup','Troca tudo pelo que está no arquivo',()=>fBack.click()]);
 maisAjustes.push(()=>['Backup','cola','Colar backup','O mesmo, com o texto copiado',colaBackup]);
+
+// ---------- arquivos originais. O que a pessoa abre fica inteiro neste aparelho, com o que o app leu dele e o que ela respondeu
+let nArq=0,nCop=0;const TETO=2e7, contaG=async()=>{nArq=await AQ?.quantos().catch(()=>0)||0;nCop=await claude.copias?.quantas().catch(()=>0)||0};
+const docsDe=(o,c)=>emMeses(o,c).map(d=>[c+'.'+d.mes,d]), marcaDe=o=>AQ.resumo(JSON.stringify(o)), deExtrato=f=>f.tipo==='extrato'||f.tipo==='pacote';
+// guardar não pode travar nem derrubar o que a pessoa está fazendo
+const comPrazo=p=>Promise.race([p.catch(()=>{}),new Promise(k=>setTimeout(k,4e3))]), desfazArq=(f,x)=>Object.assign(async()=>{try{await f()}catch{}await contaG()},x);
+if(AQ)arq={
+  // L traz [arquivo, ficha]. A resposta é a função que desfaz, e nela falta diz quantos não couberam
+  guarda:async L=>{const V=[],em=Date.now();let falta=0;const vai=(async()=>{const lido=await VERSAO;for(const[i,[f,p]]of L.entries())try{if(f.size>TETO)throw 0;const b=await f.arrayBuffer(),id=await AQ.id(b),a=await AQ.pega(id).catch(()=>null);await AQ.guarda({nome:f.name,mod:f.lastModified,em:em+i,lido,...p,dia:p.dia??hoje()},b);V.push([id,a])}catch{falta++}await contaG()})();
+    await comPrazo(vai);return desfazArq(async()=>{await vai;for(const[id,a]of V)await(a?AQ.poe(a):AQ.tira(id))},{falta})},
+  extratos:async T=>{try{return await arq.guarda(await Promise.all(T.filter(t=>t.L).map(async t=>[t.f,{tipo:'extrato',dia:t.hj,sai:t.L.flatMap(j=>docsDe(j.o,j.conta)),resp:t.L.map(({o,auto,conta})=>({conta,auto,ok:o.conf?.ok?1:0,...o.disse?{lado:o.mov.filter(m=>m.u).map(m=>[m.n,m.v,m.t])}:{}})),...t.pg?{pg:await aperta(t.pg)}:{}}])))}catch{return desfazArq(async()=>{},{falta:1})}},
+  // quando os dados saem do app, o arquivo continua guardado para poder ser lido de novo. Quem quiser apaga em Ajustes
+  larga:async f=>{const V=[];await comPrazo((async()=>{for(const a of await AQ.lista()){const n=f(a);if(n){await AQ.poe(n);V.push(a)}}})());return desfazArq(async()=>{for(const a of V)await AQ.poe(a)},{n:V.length})},
+  tiraConta:c=>arq.larga(f=>deExtrato(f)&&f.sai.some(([,d])=>d.conta===c)&&{...f,sai:f.sai.filter(([,d])=>d.conta!==c),fora:[...f.fora||[],c]}),
+  tiraPos:d=>arq.larga(f=>f.tipo==='posicao'&&!f.fora&&f.sai.d===d&&{...f,fora:1})};
+
+// ---------- ler de novo. Quando sai uma versão que lê diferente, o app refaz as contas com os arquivos guardados e pergunta antes de mudar qualquer número
+// lê como se fosse o dia em que a pessoa abriu e com as respostas que ela deu. Nulo quer dizer que a leitura de agora não serve, e aí fica a antiga
+const relida=async f=>{const F=await arquivoDe(f),hj=f.dia;
+  if(!deExtrato(f)){const P=await leB3(await F.arrayBuffer());if(f.tipo==='negociacao')return P.neg||null;if(!P.itens||f.bate&&P.conferidas!==P.abas)return null;const d=f.auto===f.sai.d?diaDa(P.itens,f.nome,hj)[0]:null;return{d:d==null?f.sai.d:iso(d),itens:P.itens}}
+  const pg=f.pg&&await solta(f.pg),L=(await leExt(F,null,pg?async()=>pg.shift():undefined,hj)).L,N=[];if(L?.length!==f.resp.length)return null;
+  for(const[i,o]of L.entries()){const r=f.resp[i],Q=[...r.lado||[]];if(r.ok&&!o.conf?.ok)return null;
+    if(o.semSinal&&!o.conf?.ok)for(const m of o.mov)if(m.u){const k=Q.findIndex(x=>x[0]===m.n&&x[2]===m.t&&Math.abs(x[1])===Math.abs(m.v));if(k<0)return null;m.v=Q.splice(k,1)[0][1]}
+    const b=bancoDa(r.conta);N.push(...docsDe(o,(!r.auto||r.auto===o.banco)&&!!o.cartao===ehCartao(r.conta)?r.conta:contaDe({...o,banco:r.auto&&o.banco||b})))}
+  return N.some(([,d])=>d.mov.length)?N.filter(([,d])=>!f.fora?.includes(d.conta)):null};
+const refaz=(b,L)=>L.reduce((v,d)=>misturaMes(v,d),b), igualM=(a,b)=>{const k=d=>d?JSON.stringify([costura(faixas(d)),d.mov.map(m=>JSON.stringify(m)).sort()]):'';return k(a)===k(b)};
+// o que o mês c tem além do que veio em V
+const alem=(c,V)=>{const J=V.mov.map(m=>JSON.stringify(m)),mov=c.mov.filter(m=>{const j=J.indexOf(JSON.stringify(m));if(j<0)return true;J.splice(j,1);return false}),D=new Set,anda=(F,f)=>{for(const[a,z]of F)for(let k=a;k<=z;k++)f(k)};
+  anda(faixas(c),k=>D.add(k));anda(faixas(V),k=>D.delete(k));for(const m of mov)D.add(m[0]);if(!D.size)return null;const F=costura([...D].map(k=>[k,k])),i=iniMes(c.mes);return{mes:c.mes,conta:c.conta,fonte:c.fonte,de:iso(i+F[0][0]-1),ate:iso(i+F.at(-1)[1]-1),mov,...F.length>1?{tr:F}:{}}};
+// monta tudo que muda quando a leitura nova de M entra no lugar da antiga. F são todas as fichas, da mais velha para a mais nova
+const remendo=(F,M,lido)=>{const P={x:[],r:[],f:[],nao:[],diz:[]},novo=new Map(M.map(x=>[x.f.id,x.n])),sai=f=>novo.get(f.id)||f.sai,certa=(f,x)=>P.f.push({...f,...x,lido,recusa:undefined,difere:undefined}),E=F.filter(deExtrato);
+  // extratos. Tirando do mês o que os arquivos puseram, sobra o que veio por outro caminho. Se a leitura antiga, posta de volta, não der o que está guardado, o app não mexe
+  const porMes=qual=>{const V=new Map;for(const f of E)for(const[id,d]of qual(f))V.has(id)?V.get(id).push(d):V.set(id,[d]);return V},atual=id=>XD.find(d=>d.id===id)||null,velho=porMes(f=>f.sai),B=new Map,ids=x=>[...new Set([...x.f.sai,...x.n].map(d=>d[0]))];
+  const base=id=>{if(!B.has(id)){const c=atual(id),L=velho.get(id),b=L&&c?alem(c,refaz(null,L)):c;B.set(id,L&&!(c&&igualM(refaz(b,L),c))?undefined:b)}return B.get(id)};
+  const S=M.filter(x=>x.f.tipo==='extrato'&&(ids(x).every(id=>base(id)!==undefined)||!P.nao.push(x.f.id))),pode=new Set(S.map(x=>x.f.id)),depois=porMes(f=>pode.has(f.id)?sai(f):f.sai);for(const x of S)certa(x.f,{sai:x.n});
+  for(const id of new Set(S.flatMap(ids))){const c=atual(id),n=refaz(base(id),depois.get(id)||[]);if(igualM(n,c))continue;P.x.push([id,n&&{...n,em:Date.now()}]);const q=c?.mov.length||0,z=n?.mov.length||0,[k,m]=[(n||c).conta,(n||c).mes];P.diz.push(()=>[`${nomeBanco(k)}, ${nomeMes(m)}`,z===1?'1 movimento':`${z} movimentos`,z===q?'com valor ou nome diferente':`antes ${q}`])}
+  if(P.x.length){const D=comMud(P.x).filter(d=>d.mov);for(const d of XD)if(!d.mov&&D.some(x=>substitui(x,d)))P.x.push([d.id,null]);
+    // a resposta dada para uma compra só acompanha a compra quando o dia ou o valor muda
+    const I=L=>L.flatMap(d=>d?.mov?idsDe(d).map((k,i)=>[k,d.mes+d.mov[i][2]]):[]),V=I(P.x.map(([id])=>atual(id))),N=I(P.x.map(x=>x[1])),tem=new Set(N.map(x=>x[0])),tinha=new Set(V.map(x=>x[0])),livre=N.filter(x=>!tinha.has(x[0])),T=new Map,usa=JSON.stringify([cfg.cat,cfg.nota,cfg.par]);
+    for(const[k,t]of V)if(!tem.has(k)&&usa.includes(k)){const j=livre.findIndex(x=>x[1]===t);if(j>=0)T.set(k,livre.splice(j,1)[0][0])}
+    if(T.size){const re=(o,f)=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[f(k),v])),um=k=>k[0]==='#'&&T.has(k.slice(1))?'#'+T.get(k.slice(1)):k;P.cfg={cat:re(cfg.cat,um),nota:re(cfg.nota,um),par:re(cfg.par,k=>k.split('>').map(k=>T.get(k)||k).join('>'))}}}
+  // negociações. a é quantas iguais há hoje, v quantas a leitura antiga dava e n quantas a nova dá
+  const Q=M.filter(x=>x.f.tipo==='negociacao');if(Q.length){const G=F.filter(f=>f.tipo==='negociacao'),conta=L=>{const h=new Map;for(const t of L)h.set(chaveN(t),(h.get(chaveN(t))||0)+1);return h},une=q=>conta(G.reduce((A,f)=>uneNeg(A,q(f)),[])),A=conta(NEG.filter(t=>t.length>4)),V=une(f=>f.sai),N=une(sai),tira=new Map,poe=[];
+    for(const k of new Set([...V.keys(),...N.keys()])){const a=A.get(k)||0,v=V.get(k)||0,n=N.get(k)||0,z=a===v?n:Math.max(a,n);if(v===n||a<v)continue;if(z<a)tira.set(k,a-z);for(let i=a;i<z;i++)poe.push(k)}
+    for(const x of Q)certa(x.f,{sai:x.n});
+    if(tira.size||poe.length){const O=poe.map(k=>{const[d,t,q,p]=k.split('|');return[d,t,+q,+p,1]}),D=new Set(O.map(t=>t[0]+t[1])),q=NEG.length;P.neg=NEG.filter(t=>{if(t.length<5)return!D.has(t[0]+t[1]);const k=chaveN(t),r=tira.get(k)||0;if(r)tira.set(k,r-1);return!r}).concat(O);const z=P.neg.length;P.diz.push(()=>['Compras e vendas',`${z} negociações`,z===q?'com dia, quantidade ou preço diferente':`antes ${q}`])}}
+  // posições, e o total que foi registrado com elas
+  for(const{f,n}of M.filter(x=>x.f.tipo==='posicao')){const L=P.pos||doAparelho,p=L.find(p=>p.d===f.sai.d);if(!p||JSON.stringify(p.itens)!==JSON.stringify(f.sai.itens)){certa(f,{sai:n,auto:n.d});continue}
+    const d=n.d===p.d||![...POS,...L].some(q=>q.d===n.d)?n.d:p.d,T=q=>soma(calcula(q).map(x=>x.v)),a=T(f.sai),z=T({d,itens:n.itens}),r=f.reg&&R.find(r=>r.id===f.reg.id&&Math.abs(r.total-f.reg.total)<.005);let reg=f.reg;
+    if(r){const total=cent(r.total+z-a),k=r.n===num(p.d)&&!R.some(q=>q!==r&&q.n===num(d))?num(d):r.n;if(total!==r.total||k!==r.n){P.r.push([r.id,doc({...r,n:k,total})]);reg={...reg,total}}}
+    certa(f,{sai:{d,itens:n.itens},auto:f.auto===f.sai.d?n.d:f.auto,...reg?{reg}:{}});if(d===p.d&&JSON.stringify(n.itens)===JSON.stringify(p.itens))continue;
+    P.pos=[...L.filter(q=>q!==p),{...p,d,itens:n.itens,v:1}].sort((a,b)=>a.d<b.d?-1:1);P.diz.push(()=>[`Carteira de ${dmy(num(d))}`,rs(z),d!==p.d?`antes no dia ${dmy(num(p.d))}`:Math.abs(z-a)>=.5?`antes ${rs(a)}`:'mesmo total, com outros detalhes'])}
+  P.vale=P.x.length+P.r.length>0||!!P.neg||!!P.pos;return P};
+const contrario=P=>({x:P.x.map(([id])=>{const d=XD.find(d=>d.id===id);return[id,d?semId(d):null]}),r:P.r.map(([id])=>[id,doc(R.find(r=>r.id===id))]),neg:P.neg&&NEG,pos:P.pos&&doAparelho,cfg:P.cfg&&{cat:cfg.cat,nota:cfg.nota,par:cfg.par},f:[]});
+const poePlano=async P=>{if(P.x.length)await gravaVarios(P.x);if(P.r.length)await gravaVarios(P.r,col);if(P.neg){NEG=P.neg;MED=medios(NEG);if(!guarda('pat-b3-neg',NEG))throw Error('espaco')}if(P.pos){doAparelho=P.pos;if(!guarda('pat-b3',doAparelho))throw Error('espaco')}if(P.cfg)salvaCfg(P.cfg);for(const f of P.f)await AQ.poe(f);mostra()};
+// MUD são os arquivos que hoje dariam outro resultado, e PL é o que mudaria
+let MUD=[],PL=null;const cRel=el('div','convite'),lRel=el('div','linhas'),sRel=el('button','bt','Corrigir'),nRel=el('button','lk','Deixar como está');cRel.id='cRel';lRel.id='reL';cRel.hidden=true;cRel.style.justifyItems='stretch';lRel.style.fontSize='15px';sRel.type=nRel.type='button';sRel.style.margin='0';
+{const b=el('div','bts');b.style.alignItems='center';b.append(sRel,nRel);cRel.append(el('h2','','Dá para corrigir seus dados'),el('p','','O app melhorou e leu de novo os arquivos que você já enviou. Isto ficaria diferente, sem você enviar nada.'),lRel,b);cReg.before(cRel)}
+ganchos.push(()=>{cRel.hidden=!PL;if(!PL||!muda('reL',PL.diz.map(f=>f()),oculto))return;const D=PL.diz;lRel.replaceChildren(...D.slice(0,D.length>5?4:5).map(f=>{const[t,v,s]=f();return lin(t,v,{s})}),...D.length>5?[lin(`E mais ${D.length-4}`,'')]:[])});
+const recusados=async M=>{const lido=await VERSAO,O=[];for(const{f,n}of M)O.push({...f,lido,recusa:await marcaDe(n)});return O};
+sRel.onclick=async()=>{sRel.disabled=true;try{const M=MUD,P=remendo(await AQ.lista(),M,await VERSAO);PL=null;MUD=[];if(!P.vale){mostra();return avisa('Esses dados mudaram. Para ler de novo, abra Ajustes, Arquivos guardados.')}
+    await claude.copias.agora('antes de corrigir').catch(()=>{});const A=contrario(P);try{await poePlano(P)}catch(x){await poePlano(A).catch(()=>{});mostra();return falhou(x)}
+    A.f=await recusados(M);avisa(P.f.length>1?`${P.f.length} arquivos corrigidos`:'Dados corrigidos',()=>poePlano(A).catch(falhou))}catch(x){falhou(x)}finally{sRel.disabled=false}};
+nRel.onclick=async()=>{const M=MUD;MUD=[];PL=null;mostra();for(const f of await recusados(M))await AQ.poe(f).catch(()=>{})};
+const folga=()=>new Promise(k=>{const vai=()=>document.hidden?document.addEventListener('visibilitychange',vai,{once:true}):self.requestIdleCallback?requestIdleCallback(()=>k(),{timeout:4e3}):setTimeout(k,300);vai()});
+// um arquivo por vez, com o app parado, e só quando a versão mudou
+const releitura=async()=>{const v=await VERSAO;if(!v||pega('pat-lido','')===v)return;const parou=pega('pat-lendo',null),M=[];let falta=false;
+  for(const f of await AQ.lista()){if(f.lido===v)continue;await folga();
+    // se o app fechou duas vezes no meio do mesmo arquivo, ele fica como está
+    const vez=parou?.id===f.id?parou.n+1:1;let n=null;if(vez<3&&f.tipo!=='pacote'&&(deExtrato(f)?f.sai.length:!f.fora)){guarda('pat-lendo',{id:f.id,n:vez});try{n=await relida(f)}catch(x){n=x?.message==='rede'?0:null}localStorage.removeItem('pat-lendo')}
+    if(n===0)falta=true;else if(n&&JSON.stringify(n)!==JSON.stringify(f.sai)&&await marcaDe(n)!==f.recusa)M.push({f,n});else await AQ.muda(f.id,{lido:v})}
+  if(!M.length){if(!falta)guarda('pat-lido',v);return}
+  const P=remendo(await AQ.lista(),M,v);for(const id of P.nao)await AQ.muda(id,{lido:v,difere:1});
+  // o que não muda nenhum número entra sem perguntar
+  if(P.vale){const s=new Set(P.f.map(f=>f.id));MUD=M.filter(x=>s.has(x.f.id));PL=P;mostra()}else for(const f of P.f)await AQ.poe(f)};
+
+// ---------- ver, ler de novo, baixar e apagar os originais
+const arquivoDe=async f=>new File([await AQ.bytes(f.id)],f.nome,{lastModified:f.mod}), semArq=()=>avisa('Não deu para abrir esse arquivo.');
+const dizArq=f=>{if(f.tipo==='posicao')return`Posição de ${dmy(num(f.sai.d))}`;if(f.tipo==='negociacao'){const D=f.sai.map(t=>t[0]).sort();return`Negociações de ${dmy(num(D[0]))} a ${dmy(num(D.at(-1)))}`}
+  const C=[...new Set(f.sai.map(([,d])=>nomeBanco(d.conta)))],M=[...new Set(f.sai.map(([,d])=>d.mes))].sort();return M.length?`${C.join(', ')}, ${nomeMes(M[0])}${M.length>1?` a ${nomeMes(M.at(-1))}`:''}`:'Extrato que saiu dos seus dados'};
+const verArquivo=f=>menuS([['Ler de novo','Como se você enviasse outra vez',async()=>{let a;try{a=await arquivoDe(f)}catch{return semArq()}await abreArquivos([a],f.dia)}],
+  ['Baixar','Uma cópia do original',async()=>{try{baixa(await arquivoDe(f))}catch{semArq()}}],
+  ['Apagar','Seus números continuam no app',async()=>{try{const b=await AQ.bytes(f.id);await AQ.tira(f.id);await contaG();avisa('Arquivo apagado',()=>AQ.guarda(f,b).then(contaG).catch(falhou))}catch(x){falhou(x)}}]],dizArq(f),`${f.nome}, de ${F01.format(Math.max(.1,f.tam/1048576))} MB. Você abriu em ${dmy(diaDo(f.em))}.`);
+const verArquivos=async()=>{let L;try{L=(await AQ.lista()).reverse()}catch{L=[]}if(!L.length)return avisa('Nenhum arquivo guardado.');
+  menuS([...L.map(f=>[dizArq(f),[f.nome,f.tipo==='posicao'&&f.fora?'fora dos seus dados':`aberto em ${dmy(diaDo(f.em))}`,f.difere?'hoje o app lê diferente':''].filter(Boolean).join(', '),()=>verArquivo(f)]),
+    ...L.length>1?[['Apagar todos','Seus números continuam no app',()=>menuS([[`Apagar os ${L.length} arquivos`,'Não dá para desfazer',async()=>{for(const f of L)await AQ.tira(f.id).catch(()=>{});await contaG();avisa('Arquivos apagados')}]],'Apagar todos os arquivos?','Se o app ler algo errado, você vai precisar enviar de novo.','Cancelar')]]:[]],'Arquivos guardados','São os originais que você abriu. Se o app ler algo errado, dá para ler de novo sem procurar o arquivo. Ficam só neste aparelho e no backup.')};
+// ---------- voltar para uma cópia que o app fez sozinho
+const quando=e=>`${dmy(diaDo(e))} às ${new Date(e).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`, plural=(n,a,b)=>`${n} ${n===1?a:b}`;
+const verCopias=async()=>{let L;try{L=await claude.copias.lista()}catch{L=[]}if(!L.length)return avisa('Nenhuma cópia guardada.');
+  menuS(L.map(({em,n})=>{const d=[plural(n.r,'registro','registros'),n.e&&plural(n.e,'mês de gastos','meses de gastos'),n.p&&plural(n.p,'carteira','carteiras')].filter(Boolean).join(', ');return[quando(em),d,()=>menuS([['Voltar para esta cópia','Troca tudo pelo que havia nessa hora',async()=>{try{await recomeca(await claude.copias.volta(em),'Cópia restaurada')}catch(x){avisa(PQB[x?.message]||'Não deu para abrir essa cópia.')}}]],quando(em),`${d}. O que está no app agora também fica guardado como cópia.`,'Cancelar')]}),'Cópias automáticas','O app guarda uma quando algo muda. Elas somem junto com o aparelho, então não substituem o backup.')};
+maisAjustes.push(()=>nArq>0&&['Backup','gaveta','Arquivos guardados',nArq>1?`Os ${nArq} originais que você abriu`:'O original que você abriu',verArquivos]);
+maisAjustes.push(()=>nCop>0&&['Backup','relogio','Cópias automáticas','Para voltar no tempo',verCopias]);
+// o que estava estragado e voltou de uma cópia. A pessoa precisa saber, porque pode faltar o que veio depois dela
+{const S=claude.socorro||[],c=el('div','convite'),b=el('div','bts'),ok=el('button','bt','Entendi'),t=el('button','lk','Baixar o que não abriu'),em=Math.max(0,...S.map(x=>x.em||0)),falta=S.some(x=>x.em==null);c.id='cSos';ok.type=t.type='button';ok.style.margin='0';b.style.alignItems='center';b.append(ok);if(falta&&claude.copias)b.append(t);
+  c.append(el('h2','',em?'Seus dados voltaram de uma cópia':'Uma parte dos seus dados não abriu'),el('p','',em?`O que estava guardado se danificou, e o app voltou para a cópia de ${quando(em)}. Confira se falta algo que você fez depois.${falta?' Uma parte não tinha cópia.':''}`:'Ela se danificou neste aparelho e não havia cópia. Se você tem um backup, restaure.'),b);
+  ok.onclick=()=>c.remove();t.onclick=async()=>{try{const E=await claude.copias.estragado();baixa(new File([JSON.stringify(E)],`patrimonio-danificado-${iso(hoje())}.txt`,{type:'text/plain'}))}catch{semArq()}};if(S.length)cRel.before(c)}
 
 // Boletim Focus, que é a pesquisa do Banco Central com o mercado. Pede as medianas mais novas de IPCA e Selic
 const buscaFoco=async()=>{const c=new AbortController,t=setTimeout(()=>c.abort(),12e3);try{const q="$top=40&$filter=(Indicador eq 'IPCA' or Indicador eq 'Selic') and baseCalculo eq 0&$orderby=Data desc&$format=json&$select=Indicador,Data,DataReferencia,Mediana",r=await fetch('https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais?'+encodeURI(q),{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)return null;
   const L=(await r.json()).value.filter(x=>/^\d{4}-\d\d-\d\d$/.test(x.Data)&&/^\d{4}$/.test(x.DataReferencia)&&x.Mediana>-5&&x.Mediana<50),d=L.map(x=>x.Data).sort().at(-1),o={d,ipca:{},selic:{}};for(const x of L)if(x.Data===d)o[x.Indicador==='IPCA'?'ipca':'selic'][x.DataReferencia]=Math.round(x.Mediana*100)/100;
   return d&&num(d)<=hoje()&&Object.keys(o.ipca).length>2&&Object.keys(o.selic).length>2?o:null}catch{return null}finally{clearTimeout(t)}};
-// CDI e IPCA direto do Banco Central. O app só pergunta a taxa e não envia nenhum dado
-const taxasBC=async()=>{if(!temC||navigator.onLine===false||Date.now()-pega('pat-taxas',0)<432e5)return;
-  const busca=async(s,a)=>{if(a>hoje())return[];const c=new AbortController,t=setTimeout(()=>c.abort(),9e3);try{const r=await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${s}/dados?formato=json&dataInicial=${encodeURIComponent(dmy(a))}&dataFinal=${encodeURIComponent(dmy(hoje()))}`,{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(r.status===404)return[];if(!r.ok)throw Error(r.status);return(await r.json()).map(x=>[num(String(x.data).split('/').reverse().join('-')),+x.valor]).filter(x=>isFinite(x[0])&&isFinite(x[1]))}finally{clearTimeout(t)}};
-  try{const p={},T=taxas(),u=T.at(-1),d=await busca(12,u[0]);let at=u[1];const novas=[];
+// CDI e IPCA direto do Banco Central. O app só pergunta a taxa e não envia nenhum dado. Cada uma vale por si, e se faltar alguma ele tenta de novo na próxima vez
+let buscando=false;const taxasBC=async()=>{if(buscando||!temC||navigator.onLine===false||Date.now()-pega('pat-taxas',0)<432e5)return;buscando=true;let falta=false;
+  const busca=async(s,a)=>{if(a>hoje())return[];const c=new AbortController,t=setTimeout(()=>c.abort(),9e3);try{const r=await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${s}/dados?formato=json&dataInicial=${encodeURIComponent(dmy(a))}&dataFinal=${encodeURIComponent(dmy(hoje()))}`,{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(r.status===404)return[];if(!r.ok)throw Error(r.status);return(await r.json()).map(x=>[num(String(x.data).split('/').reverse().join('-')),+x.valor]).filter(x=>isFinite(x[0])&&isFinite(x[1]))}finally{clearTimeout(t)}}, tenta=(s,a)=>busca(s,a).catch(()=>{falta=true;return[]});
+  try{const u=taxas().at(-1),d=await tenta(12,u[0]);let at=u[1];const novas=[];
     for(const[n,v]of d){const t=Math.round(((1+v/100)**252-1)*1e4)/100;if(t>0&&t<60&&Math.abs(t-at)>.011){novas.push([iso(n),t]);at=t}}
+    const i=(await tenta(433,num(ipcaUlt()+'-01'))).map(([n,v])=>[iso(n).slice(0,7),v]).filter(([m,v])=>Math.abs(v)<5&&ipcas()[m]==null),a=i.length?(await busca(13522,num(i.at(-1)[0]+'-01')).catch(()=>[])).at(-1):null,fo=await buscaFoco(),p={};
     if(novas.length)p.cdi=(cfg.cdi||[]).filter(x=>!novas.some(y=>y[0]===x[0])).concat(novas);const cp=copomPendente(),fim=d.at(-1)?.[0];if(cp!=null&&fim>cp)p.cdiVisto=iso(fim-1);
-    const i=(await busca(433,num(ipcaUlt()+'-01'))).map(([n,v])=>[iso(n).slice(0,7),v]).filter(([m,v])=>Math.abs(v)<5&&ipcas()[m]==null);if(i.length){p.ipca=(cfg.ipca||[]).concat(i);const a=(await busca(13522,num(i.at(-1)[0]+'-01')).catch(()=>[])).at(-1);if(a&&iso(a[0]).slice(0,7)===i.at(-1)[0]&&Math.abs(a[1])<100)p.ipca12=[i.at(-1)[0],a[1]]}
-    const fo=await buscaFoco();if(fo&&fo.d>foco().d)p.foco=fo;if(fo)guarda('pat-foco',Date.now());
-    guarda('pat-taxas',Date.now());if(Object.keys(p).length){salvaCfg(p);if(novas.length||i.length)avisa(`${novas.length&&i.length?'CDI e inflação atualizados':novas.length?'CDI atualizado':'Inflação atualizada'} pelo Banco Central`)}
-  }catch{}};
+    if(i.length){p.ipca=(cfg.ipca||[]).filter(x=>!i.some(y=>y[0]===x[0])).concat(i);if(a&&iso(a[0]).slice(0,7)===i.at(-1)[0]&&Math.abs(a[1])<100)p.ipca12=[i.at(-1)[0],a[1]]}
+    if(fo&&fo.d>foco().d)p.foco=fo;if(fo)guarda('pat-foco',Date.now());
+    if(!falta)guarda('pat-taxas',Date.now());if(Object.keys(p).length){salvaCfg(p);if(novas.length||i.length)avisa(`${novas.length&&i.length?'CDI e inflação atualizados':novas.length?'CDI atualizado':'Inflação atualizada'} pelo Banco Central`)}
+  }catch{}finally{buscando=false}};
 
 // arquivos que chegam pelo botão compartilhar do Android
-const recebe=abreArquivos;
 let partiu=false;ganchos.push(()=>{if(partiu||!temR||!temC||!temX)return;partiu=true;setTimeout(async()=>{
   const q=new URLSearchParams(location.search);if(location.search)history.replaceState(null,'',location.pathname+location.hash);
-  if(sessionStorage.getItem('pat-volta')){sessionStorage.removeItem('pat-volta');const a=sessionStorage.getItem('pat-antes');sessionStorage.removeItem('pat-antes');avisa('Backup restaurado',a?()=>{claude.desfaz(JSON.parse(a));location.reload()}:null)}
+  const m=sessionStorage.getItem('pat-volta');if(m){let a=null;try{a=await claude.pegaDesfaz()||JSON.parse(sessionStorage.getItem('pat-antes'))}catch{}for(const k of['pat-volta','pat-antes'])sessionStorage.removeItem(k);avisa(m,a?()=>{claude.desfaz(a);location.reload()}:null)}
   if(q.get('acao')==='registrar')abre();
-  if(q.has('recebido')&&self.caches){const k=await caches.open('pat-recebidos'),F=[];for(const r of await k.keys()){const v=await k.match(r);F.push(new File([await v.blob()],decodeURIComponent(v.headers.get('x-nome')||'arquivo')));await k.delete(r)}if(F.length)await recebe(F)}
-  taxasBC()},60)});
+  {const F=await claude.recebidos();if(F.length)await abreArquivos(F)}
+  taxasBC();contaG();
+  // com o app aberto e parado, lê de novo o que uma versão nova leria diferente e depois arruma a gaveta
+  setTimeout(()=>{const l=claude.sozinho(releitura).catch(()=>{});setTimeout(()=>l.then(()=>claude.faxina()).then(contaG).catch(()=>{}),57e3)},3e3)},60)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&partiu)taxasBC()});
 if('serviceWorker'in navigator){const tinha=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});let ja=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(tinha&&!ja){ja=true;avisa('O app tem uma versão nova',()=>location.reload());$('aviso').lastElementChild.textContent='Atualizar'}})}
 
