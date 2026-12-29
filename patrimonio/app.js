@@ -1060,7 +1060,7 @@ const somaB3=()=>{const v=['fFora','fCri','fOut'].map(valor);if(v.some(isNaN))re
 const usaB3=I=>{B3=Math.round(soma(I.map(x=>x.v))*100)/100;resumoB3('b3L',I);$('b3').hidden=false;$('bUsaB3').hidden=true;somaB3();$('fFora').focus()};
 $('bUsaB3').onclick=()=>usaB3(K.I);
 $('fB3').addEventListener('change',async e=>{const a=e.target.files[0];if(!a)return;$('fErro').hidden=true;
-  try{const P=await leB3(await a.arrayBuffer());if(P.neg)throw 0;const d=diaDa(P.itens,a.name)[0];lidaReg={d:iso(d),itens:P.itens};usaB3(calcula(lidaReg))}catch{poe('fErro','Esse arquivo não é a Posição da B3. Na Área do Investidor, abra Posição e baixe em Excel.');$('fErro').hidden=false}e.target.value=''});
+  try{const P=await leB3(await a.arrayBuffer());if(P.neg)throw 0;const d=diaDa(P.itens,a.name)[0];if(d==null){poe('fErro','Essa planilha é antiga. Abra a mais nova.');$('fErro').hidden=false;e.target.value='';return}lidaReg={d:iso(d),itens:P.itens};usaB3(calcula(lidaReg))}catch{poe('fErro','Esse arquivo não é a Posição da B3. Na Área do Investidor, abra Posição e baixe em Excel.');$('fErro').hidden=false}e.target.value=''});
 for(const i of['fFora','fCri','fOut'])$(i).addEventListener('input',somaB3);
 
 // ---------- inflação, IPCA do IBGE em % ao mês
@@ -1110,13 +1110,13 @@ const calcula=p=>{const d=num(p.d),qt=new Map;for(const x of p.itens)if(x.x.star
 const guarda=(k,v)=>{if(window.claude?.guarda)return claude.guarda(k,v);try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}, pega=(k,d)=>{if(window.claude?.pega)return claude.pega(k,d);try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 let POS=[], daConta=[], doAparelho=pega('pat-b3',[]).filter(p=>p?.d&&Array.isArray(p.itens)), posD=null, colB, K=null, MAN=pega('pat-custos',{}), NEG=pega('pat-b3-neg',[]), MED={};
 const agrupa=(I,f)=>{const m=new Map;for(const x of I){const k=f(x);let o=m.get(k);if(!o)m.set(k,o={n:k,v:0,k:0,x});o.v+=x.v;o.k++}return[...m.values()].sort((a,b)=>b.v-a.v)};
-const montaK=()=>{SG.clear();const m=new Map;for(const p of daConta)m.set(p.d,{...p,conta:true});for(const p of doAparelho)m.set(p.d,p);POS=[...m.values()].sort((a,b)=>a.d<b.d?-1:1);if(!POS.some(p=>p.d===posD))posD=POS.at(-1)?.d??null;
+const montaK=()=>{acertaDias();SG.clear();const m=new Map;for(const p of daConta)m.set(p.d,{...p,conta:true});for(const p of doAparelho)m.set(p.d,p);POS=[...m.values()].sort((a,b)=>a.d<b.d?-1:1);if(!POS.some(p=>p.d===posD))posD=POS.at(-1)?.d??null;
   const p=POS.find(x=>x.d===posD);if(!p){K=null;return}
   const I=calcula(p),T=soma(I.map(x=>x.v)),Tb=soma(I.map(x=>x.vb)),n=num(p.d),r=R.reduce((a,b)=>!a||Math.abs(b.n-n)<Math.abs(a.n-n)?b:a,null),perto=r&&Math.abs(r.n-n)<=10,fora=perto?r.total-T:null;
   K={p,I,T,Tb,n,r:perto?r:null,fora,base:fora>0?r.total:T,pt:partes(fora),ir:poeImposto(I,n)}};
-const guardaPos=async(d,itens,so)=>{const p={d,itens};
+const guardaPos=async(d,itens,so)=>{const p={d,itens,v:1};
   if(so){doAparelho=doAparelho.filter(x=>x.d!==d).concat(p).sort((a,b)=>a.d<b.d?-1:1).slice(-40);if(!guarda('pat-b3',doAparelho))avisa('Este aparelho não deixou guardar. A carteira some quando você fechar a página.')}
-  else await colB.doc(d).set(p);posD=d;if(an)mostra()};
+  else await colB.doc(d).set(p);posD=null;if(an)mostra()};
 // preço médio por dia. Compra e venda no mesmo dia se anulam até a menor quantidade, como na conta do imposto
 const medios=N=>{const m={},D=new Map;for(const[d,k,q,p]of N){const c=d+k;let o=D.get(c);if(!o)D.set(c,o={d,k,c:0,v:0,s:0});q>0?(o.c+=q,o.v+=q*p):o.s-=q}
   for(const o of[...D.values()].sort((a,b)=>a.d<b.d?-1:1)){const x=m[o.k]??={q:0,p:0},l=o.c-o.s;if(l>0){const a=Math.max(0,x.q);x.p=(a*x.p+l*o.v/o.c)/(a+l)}x.q+=l}return m};
@@ -1163,9 +1163,14 @@ const leB3=async b=>{
   const m=new Map;for(const x of I){const k=[x.k,x.i,x.e].join('|'),o=m.get(k);if(o){o.q+=x.q;o.v=Math.round((o.v+x.v)*100)/100;if(x.ap)o.ap+=x.ap}else m.set(k,x)}
   return{itens:[...m.values()],avisos,abas,conferidas}};
 // dia da posição. A planilha não diz, mas só no dia certo a taxa dos CDBs fecha redonda, de meio em meio ponto do CDI
+// procura primeiro nos últimos dias e depois até a emissão do CDB mais novo. Sem certeza, devolve null e a pessoa escolhe
 const diaDa=(I,nome)=>{const m=nome.match(/(\d{4}-\d\d-\d\d)/),f=m&&num(m[1])<=hoje()?num(m[1]):hoje(),C=I.filter(x=>x.x==='CDI e Selic'&&x.em&&x.u),r=[];SG.clear();
-  if(C.length>1)for(let d=f,k=0;k<20;d--,k++){if(!util(d))continue;const e=C.map(x=>contrato(x,d).p).filter(p=>p!=null).map(p=>Math.abs(p*200-Math.round(p*200))/2).sort((a,b)=>a-b),m=Math.max(2,Math.ceil(e.length*.8));if(e.length>1)r.push([soma(e.slice(0,m))/m,d])}
-  r.sort((a,b)=>a[0]-b[0]);if(r.length>1&&r[0][0]<.02&&r[1][0]>r[0][0]*4+.02)return[r[0][1],C.length];let d=f-1;while(!util(d))d--;return[d,0]};
+  const olha=(a,b)=>{for(let d=a;d>b;d--){if(!util(d))continue;const e=C.map(x=>contrato(x,d).p).filter(p=>p!=null).map(p=>Math.abs(p*200-Math.round(p*200))/2).sort((a,b)=>a-b),m=Math.max(2,Math.ceil(e.length*.8));if(e.length>1)r.push([soma(e.slice(0,m))/m,d])}r.sort((a,b)=>a[0]-b[0]);return r.length>1&&r[0][0]<.02&&r[1][0]>r[0][0]*4+.02};
+  if(C.length>1){if(olha(f,f-20))return[r[0][1],C.length];if(C.length>3&&olha(f-20,Math.max(f-1500,...C.map(x=>num(x.em)))))return[r[0][1],C.length];return[null,0]}
+  let d=f-1;while(!util(d))d--;return[d,0]};
+// planilhas antigas já guardadas com o dia errado voltam para o dia delas, uma vez só
+const acertaDias=()=>{if(doAparelho.every(p=>p.v))return;const N=new Map(doAparelho.filter(p=>p.v).map(p=>[p.d,p]));for(const p of doAparelho.filter(p=>!p.v)){let d=p.d;try{const[q,k]=diaDa(p.itens,p.d);if(k>3&&q!=null)d=iso(q)}catch{}if(d===p.d||!N.has(d)&&!doAparelho.some(x=>x.d===d))N.set(d,{...p,d,v:1})}
+  doAparelho=[...N.values()].sort((a,b)=>a.d<b.d?-1:1);guarda('pat-b3',doAparelho)};
 const resumoB3=(id,I)=>$(id).replaceChildren(...agrupa(I,x=>x.c).map(o=>lin(`${o.n}, ${o.k} ${o.k>1?'linhas':'linha'}`,rs2(o.v))),lin('Soma',rs2(soma(I.map(x=>x.v))),{c:'tot'}));
 const ruimB3=e=>{const c=e?.colunas?.some(c=>c.length>12)&&!e.mov;poe('xP',e?.mov?'Esse é o extrato de Movimentação. Abra o de Posição ou o de Negociação.':c?'É uma planilha, mas não achei a coluna Valor Atualizado. Se for mesmo da B3, copie os nomes das colunas e mande no chat. Vão só os títulos, sem nenhum valor.':'Na Área do Investidor da B3, abra Menu, Extratos e Posição, e baixe em Excel.');$('xC').hidden=!c;$('xC').onclick=async()=>{try{await navigator.clipboard.writeText(e.colunas.join('\n'));avisa('Nomes das colunas copiados')}catch{poe('xP',e.colunas.join('. '))}};$('dRuim').showModal();$('xT').focus()};
 const somaNeg=n=>{const D=n.map(t=>t[0]).sort(),a=D[0],b=D.at(-1);NEG=NEG.filter(t=>t[0]<a||t[0]>b).concat(n);MED=medios(NEG);const ok=guarda('pat-b3-neg',NEG);mostra();
@@ -1175,10 +1180,10 @@ const abreB3=e=>{const F=[...e.target.files];e.target.value='';leArquivosB3(F)};
 const leArquivosB3=async F=>{if(!F.length||!an)return;const pos=[],neg=[];
   for(const a of F){try{const P=await leB3(await a.arrayBuffer());P.neg?neg.push(...P.neg):pos.push({...P,dia:diaDa(P.itens,a.name)})}catch(x){return ruimB3(x)}}
   if(neg.length)somaNeg(neg);if(!pos.length)return;
-  if(pos.length>1){for(const p of pos)await guardaPos(iso(p.dia[0]),p.itens,true);return avisa(`${pos.length} posições lidas e guardadas neste aparelho`)}
+  if(pos.length>1){const S=pos.filter(p=>p.dia[0]==null),B=pos.length-S.length;for(const p of pos)if(p.dia[0]!=null)await guardaPos(iso(p.dia[0]),p.itens,true);if(B)avisa(`${B} posições guardadas${S.length?`. Abra ${S.length>1?`as outras ${S.length} uma por vez`:'a outra sozinha'} para dizer o dia`:''}`);if(!S.length)return;pos.splice(0,pos.length,S[0])}
   lida=pos[0];const[d,k]=lida.dia;poe('pR',`${lida.itens.length} ${lida.itens.length>1?'posições':'posição'} em ${lida.abas} ${lida.abas>1?'abas':'aba'}. ${lida.conferidas===lida.abas?'As somas batem com a planilha.':`${lida.conferidas} de ${lida.abas} abas batem com a planilha.`}`);
-  resumoB3('pL',lida.itens);$('pA').hidden=!lida.avisos.length;poe('pA',lida.avisos.join(' '));poe('pDs',k?'Achado pelas taxas dos seus CDBs.':'O dia que você escolheu no site da B3.');
-  $('pE').hidden=true;$('pD').value=iso(d);$('pS').checked=true;const f=cfg.fora;$('pLiv').value=$('pAp').value='';$('pCri').value=f?.cripto?escreve(f.cripto):'';$('pOut').value=f?.outros?escreve(f.outros):'';$('pMais').open=false;$('pReg').dataset.mexeu='';diaPos();$('dPos').showModal();$('pT').focus()};
+  resumoB3('pL',lida.itens);$('pA').hidden=!lida.avisos.length;poe('pA',lida.avisos.join(' '));poe('pDs',k?'Achado pelas taxas dos seus CDBs.':d==null?'Parece antiga. Escolha o dia da posição.':'O dia que você escolheu no site da B3.');
+  $('pE').hidden=true;$('pD').value=d==null?'':iso(d);$('pS').checked=true;const f=cfg.fora;$('pLiv').value=$('pAp').value='';$('pCri').value=f?.cripto?escreve(f.cripto):'';$('pOut').value=f?.outros?escreve(f.outros):'';$('pMais').open=false;$('pReg').dataset.mexeu='';diaPos();$('dPos').showModal();$('pT').focus()};
 // a mesma planilha já registra o total do dia
 const somaPos=()=>{const d=$('pD').value;if(!lida||!d)return;const T=soma(calcula({d,itens:lida.itens}).map(x=>x.v)),f=['pLiv','pCri','pOut'].map(valor);poe('pTot',f.some(isNaN)?'':`Total de ${rs2(Math.round((T+soma(f))*100)/100)}, com ${rs2(T)} na B3.`)};
 const diaPos=()=>{const d=$('pD').value,r=d?R.find(r=>r.n===num(d)):null,u=R.at(-1);if(!$('pReg').dataset.mexeu)$('pReg').checked=!!d&&!r&&(!u||num(d)>u.n);poe('pRegS',r?`Já existe um de ${rs(r.total)}. Marque para corrigir.`:'Some abaixo o que está fora da B3.');$('pFora').hidden=!$('pReg').checked;somaPos()};
@@ -1187,7 +1192,7 @@ $('fPos').addEventListener('change',abreB3);$('fNeg').addEventListener('change',
 $('fmPos').addEventListener('submit',async e=>{e.preventDefault();const d=$('pD').value;if(!d||d<'2020-01-01'||num(d)>hoje()){poe('pE','Escolha o dia da posição, até hoje.');$('pE').hidden=false;return}
   const so=$('pS').checked||!colB,reg=$('pReg').checked,[li,cr,ou,ap]=['pLiv','pCri','pOut','pAp'].map(valor),T=reg?Math.round((soma(calcula({d,itens:lida.itens}).map(x=>x.v))+li+cr+ou)*100)/100:0;
   if(reg&&[li,cr,ou].some(v=>!(v>=0))||reg&&isNaN(ap)){poe('pE','Digite valores como 1.250,00, ou deixe vazio.');$('pE').hidden=false;return}if(reg&&d<'2025-01-02'){poe('pE','O total só pode ser registrado a partir de 02/01/2025.');$('pE').hidden=false;return}
-  $('dPos').close();try{await guardaPos(d,lida.itens,so);if(reg){const v=R.find(r=>r.n===num(d));if(cr||ou||cfg.fora||li)salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:cr,outros:ou}});await(v?col.doc(v.id):col.doc()).set(doc({n:num(d),total:T,aporte:ap||(v?.aporte??0),dia:v?.dia??null,guardado:v?.guardado??null}))}avisa(reg?`Carteira atualizada e total de ${rs(T)} registrado`:'Carteira atualizada');location.hash=reg?'resumo':'carteira'}catch(x){falhou(x)}});
+  $('dPos').close();try{await guardaPos(d,lida.itens,so);if(reg){const v=R.find(r=>r.n===num(d));if(cr||ou||cfg.fora||li)salvaCfg({fora:{...cfg.fora?.tx?{tx:cfg.fora.tx}:{},d,cripto:cr,outros:ou}});await(v?col.doc(v.id):col.doc()).set(doc({n:num(d),total:T,aporte:ap||(v?.aporte??0),dia:v?.dia??null,guardado:v?.guardado??null}))}const nv=POS.at(-1)?.d;avisa(reg?`Carteira atualizada e total de ${rs(T)} registrado`:nv>d?`Guardada em ${dmy(num(d))}. A tela segue na mais nova, de ${dmy(num(nv))}`:'Carteira atualizada');location.hash=reg?'resumo':'carteira'}catch(x){falhou(x)}});
 $('bApPos').onclick=async()=>{const p=POS.find(x=>x.d===posD);if(!p)return;const c=daConta.find(x=>x.d===p.d),l=doAparelho.find(x=>x.d===p.d);
   try{if(l){doAparelho=doAparelho.filter(x=>x!==l);guarda('pat-b3',doAparelho)}if(c)await colB.doc(c.d).delete()}catch(x){return falhou(x)}
   if(c)daConta=daConta.filter(x=>x!==c);mostra();avisa(`Posição de ${dmy(num(p.d))} apagada`,()=>guardaPos(p.d,p.itens,!c).catch(falhou))};
