@@ -51,3 +51,11 @@ test('quando falta dinheiro o título diz que falta',async()=>{const E=(v,b)=>ju
   ok.equal(await t(400),'Sobram R$ 600 por mês | Renda menos o que saiu do seu bolso');ok.equal(await t(1400),'Faltam R$ 400 por mês | Renda menos o que saiu do seu bolso');
   // com bolsa desde novembro
   const b={bolsa:{valor:500,desde:'2026-11-06'}};ok.equal(await t(400,b),'Sobram R$ 1.100 por mês desde a bolsa | Antes eram R$ 600');ok.equal(await t(1200,b),'Sobram R$ 300 por mês desde a bolsa | Antes faltavam R$ 200');ok.equal(await t(1700,b),'Faltam R$ 200 por mês desde a bolsa | Antes eram R$ 700')});
+
+test('soltar um arquivo na página, no computador, abre o extrato em vez de sair do app',async()=>{const p=await abre(),larga=(nome,texto)=>p.evaluate(([n,t])=>{const d=new DataTransfer;d.items.add(new File([t],n,{type:'text/csv'}));return['dragover','drop'].map(k=>{const e=new DragEvent(k,{dataTransfer:d,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return e.defaultPrevented})},[nome,texto]);
+  ok.deepEqual(await larga('extrato.csv','Data,Valor,Identificador,Descrição\n03/12/2026,-25.90,a1,Compra no débito - UBER *TRIP\n05/12/2026,-40.00,a2,Compra no débito - PADARIA DO BAIRRO\n'),[true,true]);
+  await A.espera(p,()=>document.getElementById('dLei').open&&/2 movimentos|Nubank/.test(document.getElementById('dLei').textContent));
+  // com uma janela aberta, soltar outro arquivo não troca o que está nela, mas também não sai do app
+  ok.deepEqual(await larga('outro.csv','Data,Valor,Identificador,Descrição\n09/12/2026,-1.00,a3,Compra no débito - KABUM\n'),[true,true]);await p.waitForTimeout(300);ok.doesNotMatch(await p.evaluate(()=>document.getElementById('dLei').textContent),/KaBuM/i);
+  // arrastar texto continua como antes
+  ok.equal(await p.evaluate(()=>{const d=new DataTransfer;d.setData('text/plain','oi');const e=new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return e.defaultPrevented}),false);await fecha(p)});

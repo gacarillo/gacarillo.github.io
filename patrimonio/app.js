@@ -1468,7 +1468,7 @@ const ANOS=[['Como em 2015',{cdi:13.24,ipca:10.67}],['Como em 2018',{cdi:6.42,ip
 const matriz=com=>{const g=['pre','cdi','ipca'].filter(g=>doTipo(com,g).length),C=[['Hoje',cenHoje()],['Mercado',mercado()],...(cfg.cen?.cdi!=null?[['Meu cenário',CENS.meu[1]()]]:[]),...ANOS],R=C.map(([n,c])=>({n,c,v:[...g.map(q=>media(doTipo(com,q),c).rl),media(com,c).rl]})),pior=R.reduce((a,b)=>b.v.at(-1)<a.v.at(-1)?b:a),mx=Math.max(...R.flatMap(r=>r.v),.01);
   const v=pior.v.at(-1),q=pior.n.replace('Como em','Em um cenário como').replace(/^Hoje$/,'No cenário de hoje').replace(/^Mercado$/,'Se vier o que o mercado espera').replace(/^Meu/,'No meu');
   poe('juMh',v<0?`${q}, perderia ${p1(-v)} por ano`:`${q}, sobrariam ${p1(v)} por ano`);
-  const t=$('juM'),h=el('tr');h.append(el('th'),...g.map(q=>el('th','',TIPOS[q].c)),el('th','','Tudo'));t.tHead.replaceChildren(h);
+  const t=$('juM'),h=el('tr'),z=el('th');z.append(el('span','oc','Cenário'));h.append(z,...g.map(q=>el('th','',TIPOS[q].c)),el('th','','Tudo'));t.tHead.replaceChildren(h);
   t.tBodies[0].replaceChildren(...R.map(r=>{const l=el('tr'),a=el('th');a.scope='row';a.append(el('b','',r.n),el('small','',`CDI${NB}${F2.format(r.c.cdi)}, IPCA${NB}${F2.format(r.c.ipca)}`));l.append(a,...r.v.map((v,i)=>{const d=el('td',v<0?'neg':'',(v<0?'−':'')+pt(v));d.style.setProperty('--k',Math.round(Math.min(1,Math.abs(v)/mx)*46)+'%');if(i===r.v.length-1)d.classList.add('tudo');return d}));return l}));
   const F=foco(),Y=Object.keys(F.ipca).filter(a=>+a>ano(hoje())||F.selic[a]).sort();$('juY').tBodies[0].replaceChildren(...Y.map(a=>{const l=el('tr');l.append(el('td','',a),el('td','',F2.format(F.ipca[a])+'%'),el('td','',F.selic[a]!=null?F2.format(F.selic[a])+'%':''));return l}));{const t=pega('pat-foco',0);poe('juYs',`Medianas do Boletim Focus de ${dmy(num(F.d))}, do Banco Central${t?`, conferidas em ${dmy(diaDo(t))}`:''}.`)}};
 
@@ -1753,6 +1753,8 @@ const abreConta=c=>{const C=CT.find(x=>x.c===c),L=MV.filter(m=>m.c===c&&m.tp==='
   $('bApCon').onclick=async()=>{dCon.close();await guardaMud(XD.filter(d=>d.mov&&d.conta===c).map(d=>[d.id,null]),`${nomeBanco(c)} apagado`,()=>arq?.tiraConta(c))};dCon.showModal();$('cnT').focus({preventScroll:true})}, dCon=$('dCon');
 
 $('fExt').addEventListener('change',e=>{const F=[...e.target.files];e.target.value='';abreArquivos(F)});
+// no computador, soltar um arquivo na página abre como extrato. Sem isto o navegador sairia do app para mostrar o arquivo
+for(const t of['dragover','drop'])addEventListener(t,e=>{if(!e.dataTransfer?.types.includes('Files'))return;e.preventDefault();if(t==='drop'&&!document.querySelector('dialog[open]'))abreArquivos(e.dataTransfer.files)});
 
 // ---------- retrospectiva. O ano em números, com as mesmas contas do resto do app
 const dRet=$('dRet'), NAOLUGAR=new Set(['pessoas','cartao','boletos','tarifas','saque','fora']), SEMANA=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
@@ -1871,7 +1873,7 @@ const salvaBackup=async()=>{try{
   guarda('pat-salvo',Date.now());mostra();avisa(foi?falta?`Backup enviado.${falta}`:'Backup enviado':'Backup baixado. Procure na pasta Downloads.'+falta)}catch{avisa('Não deu para salvar o backup. Use Copiar backup.')}};
 // o mesmo backup como texto, para colar no app em outro aparelho
 const copiaBackup=async()=>{try{await navigator.clipboard.writeText('PAT1.'+(await aperta(await claude.backup())).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''));avisa(`Backup copiado. No outro aparelho, toque em Colar.${nArq?' Os arquivos originais só vão no Salvar backup.':''}`)}catch{avisa('Este aparelho não deixou copiar. Use Salvar backup.')}};
-const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
+const fBack=el('input','oc');fBack.type='file';fBack.id='fBack';fBack.setAttribute('aria-label','Restaurar backup');fBack.accept='.json,application/json,text/plain,application/octet-stream';document.body.append(fBack);
 // o backup também pode vir como texto copiado. PAT1 é o mesmo conteúdo comprimido
 const leTexto=async t=>{t=String(t||'').trim();if(t.startsWith('{'))return JSON.parse(t);const m=/PAT1\.([\w-]+)/.exec(t.replace(/\s+/g,''));if(!m)throw Error('formato');return solta(m[1].replace(/-/g,'+').replace(/_/g,'/'))};
 // o que havia antes fica guardado até a página abrir de novo, para dar para desfazer
