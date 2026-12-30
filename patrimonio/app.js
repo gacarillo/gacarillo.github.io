@@ -516,6 +516,8 @@ const CORRETORA=new Set(['xp','rico','clear','genial','toro','warren','orama','a
 const INVESTE=/^(aplicac|aplic\b|resgate|resg\b|bx aut|baixa automatica)|\b(aplicacao|aplic\.?|resgate|resg\.?)( (de|do|da|em|no|na|antecipado|automatic[oa]|aut\.?))* (rdb|cdb|lci|lca|lc|fundos?|contamax|invest\w*|poupanca|cofrinho|caixinha|porquinho|tesouro|conta remunerada|cdi)|rende facil|invest\.? ?facil|contamax|aplic\.? ?aut|\bpoupanca\b|caixinha|cofrinho|porquinho|dinheiro (guardado|reservado|retirado|resgatado)|(guardar|reservar|retirar) dinheiro|(compra|venda) de (bdrs?|acao|acoes|fiis?|etfs?|cripto\w*|tesouro|cdb|lci|lca|fundos?|titulos?)|tesouro direto|\b(cdb|lci|lca|rdb)\b|transferencia de saldo nuinvest|conta remunerada|^(debito|credito) na conta corrente|liquidacao (bolsa|b3|de operac|d\+)|operac\w+ (em )?bolsa|nota de corretagem|bovespa|dividendos?\b|juros s(obre|\/)? ?(o )?capital|\bjcp\b|amortizac|\birrf\b.*(resg|aplic)|emolumento|corretagem|custodia b3|^credito em conta$/;
 const RENDE=/^(rend\b|rendimentos?\b|remunerac|rentab|cred(ito)? (de )?juros|correcao monet)|\brend\.? pago|rendimento (liquido|da conta|do saldo|bruto)|juros (de )?poupanca/;
 const FATURA=/(pagamento|pagto|pgto|pag|pg|deb\w*|int)\b.{0,20}\b(fatura|cartao (de )?credito|itaucard|nucard|ourocard|cartoes)\b|^fatura (paga|cartao|de cartao|do cartao)|\bfat\.? ?cart/;
+// a fatura como a pessoa escreve, sem nada que diga que a conta é de outra coisa, como luz ou internet
+const SOFAT=/\b(faturas?|cartao|credito|pagamento|pagar|paguei|pago|paga|quitei|mes|mensal|total|valor|minha|meu|visa|master(card)?|elo|amex|black|gold|platinum|[aoe]|d[aeo]|n[ao]|em|dest[ae]|dess[ae]|est[ae]|\d+|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g, ehFatura=t=>{const q=limpa(t||'');if(!/\b(fatura|cartao)\b/.test(q))return false;const r=q.replace(SOFAT,' ').replace(/[^a-z0-9]+/g,' ').trim();return!r||BANCOS.some(b=>b[0]===r||limpa(b[1])===r||b[4].test(r))};
 const ESTORNA=/estorno|devoluc|devolvid|reembolso|cancelamento|chargeback|ressarc|cashback/, PASSA=/\b(pix|ted|doc|tev|tef|transf\w*|deposito|dep|recarga|enviad[oa]|recebid[oa]|remessa|retirada|adicionado|aporte|saque)\b/;
 const tipoDe=(m,c)=>{const q=limpa(m.t),b=bancoDa(c),card=ehCartao(c),eu=souEu(m.t);
   if(card)return m.v>0?/^(\w+ - )?(pagamento|pagto|pgto|inclusao de pagamento|credito de pagamento)|pagamento recebido/.test(q)?'fatura':'volta':'gasto';
@@ -555,9 +557,12 @@ const cruza=L=>{ // o mesmo valor que sai de uma conta e entra em outra, com alg
   P.sort((x,y)=>y[0]-x[0]||x[1]-y[1]||x[2].n-y[2].n);for(const[s,,a,b]of P){if(a.par||b.par)continue;a.par=b;b.par=a;a.sg=b.sg=s;a.tp=b.tp='propria'}};
 let XD=[], CT=[], MV=[], GX={}, AN=[]; // documentos crus, contas, movimentos, gastos por mês e categoria e as anotações que ainda valem
 // ---------- o que a pessoa anotou pela IA dela. Cada anotação é [número, dia, valor, texto, categoria, banco] e vale até chegar o extrato daquele dia
-const daNota=([i,d,v,t,k,b])=>{const m={n:num(d),v,t:t||'',o:null,k:'',c:'anotado',id:'a'+i,an:i,b:b||'',quem:quemDe(t||''),iof:false,eu:false},A=(cfg.cat||{})['#'+m.id],[c,s]=CATS[A]?[A,2]:CATS[k]?[k,2]:m.t?catDe(m,m.quem):['outros',0];
+const GIRO=/^(investi(mentos?)?|acoes|fiis?|cripto\w*|bitcoin)\b|\bminhas? (outras? )?contas?\b|\bmim mesm[oa]\b/;
+const daNota=([i,d,v,t,k,b])=>{const m={n:num(d),v,t:t||'',o:null,k:'',c:'anotado',id:'a'+i,an:i,b:b||'',quem:quemDe(t||''),iof:false,eu:false},A=(cfg.cat||{})['#'+m.id],tp=m.t&&!CATS[k]?tipoDe(m,''):'',giro=['invest','propria','rende'].includes(tp)||!!tp&&GIRO.test(limpa(m.t)),q=m.t?catDe(m,m.quem):['outros',0];
+  // o que a pessoa disse vem antes. A fatura do cartão e o dinheiro que só troca de lugar são reconhecidos pelo texto, como no extrato
+  const[c,s]=CATS[A]?[A,2]:v<0&&(tp==='fatura'||ehFatura(m.t))?['cartao',2]:CATS[k]?[k,2]:q[1]===2||!giro?q:['fora',1];
   // a renda de sempre já entra sozinha na conta, então a anotação dela não soma
-  m.tp=v<0?c==='fora'?'fora':'gasto':[semanaDe(m.n),bolsaDe(m.n)?.valor].some(f=>f>0&&Math.abs(f-v)<.006)?'fixa':ESTORNA.test(limpa(m.t))?'volta':'renda';m.gasto=m.tp==='gasto'||m.tp==='volta';if(m.gasto||m.tp==='fora'){m.cat=c;m.certo=s;m.nome=m.t||CATS[c][0];m.nota=notaDe(m)}return m};
+  m.tp=v<0?c==='fora'?'fora':'gasto':[semanaDe(m.n),bolsaDe(m.n)?.valor].some(f=>f>0&&Math.abs(f-v)<.006)?'fixa':ESTORNA.test(limpa(m.t))?'volta':giro?'fora':'renda';m.gasto=m.tp==='gasto'||m.tp==='volta';if(m.gasto||m.tp==='fora'){m.cat=c;m.certo=s;m.nome=m.t||CATS[c][0];m.nota=notaDe(m)}return m};
 // o mesmo movimento no extrato, que pode cair até 3 dias depois. Valor redondo de categoria diferente pode ser outra compra. Se a pessoa arredondou, vale o do mesmo dia ou do vizinho, com o mesmo nome ou a mesma categoria
 const casa=(N,L=MV)=>{const D=new Map,P=[],R=new Map,foi=new Set,tem=new Set(CT.map(c=>bancoDa(c.c)));if(!N.length)return R;for(const m of L)if(!m.an)D.has(m.n)?D.get(m.n).push(m):D.set(m.n,[m]);
   for(const a of N){const W=palavras(limpa(a.t)).filter(w=>w.length>3),b=bancoDa(a.b);for(let k=-3;k<4;k++)for(const m of D.get(a.n+k)||[]){if(m.v*a.v<=0||tem.has(b)&&bancoDa(m.c)!==b)continue;
@@ -1112,7 +1117,7 @@ const vizinhos=()=>{ // período a que os campos se referem
   let t=0;for(let k=a.n+1;k<=n;k++)t+=doDia(k).t;poe('fGuS',`Vazio, a conta usa o extrato, ${rs(t)}.`)};
 const abre=(r=null,foco)=>{
   editando=r;poe('fT',r?'Corrigir registro':'Registrar total');$('bApaga').hidden=!r;$('fErro').hidden=true;
-  $('fData').value=iso(r?r.n:hoje());$('fTotal').value=r?escreve(r.total):'';$('fAporte').value=r?.aporte?escreve(r.aporte):'';$('fDia').value=r?.dia!=null?iso(r.dia):'';$('fGuard').value=r?escreve(r.guardado):'';
+  $('fData').value=iso(r?r.n:hoje());$('fData').max=iso(hoje());$('fTotal').value=r?escreve(r.total):'';$('fAporte').value=r?.aporte?escreve(r.aporte):'';$('fDia').value=r?.dia!=null?iso(r.dia):'';$('fGuard').value=r?escreve(r.guardado):'';
   B3=0;lidaReg=null;$('b3').hidden=true;$('fB3').value=$('fFora').value='';{const f=cfg.fora;$('fCri').value=f?.cripto?escreve(f.cripto):'';$('fOut').value=f?.outros?escreve(f.outros):''}vizinhos();$('fFluxo').open=!!(foco&&foco!=='fTotal'||r?.aporte||r?.guardado!=null);dlg.showModal();$(foco||(r?'fT':'fTotal')).focus();
 };
 for(const k of['fTotal','fAporte','fGuard','tV'])$(k).addEventListener('blur',e=>{const v=le(e.target.value);if(v!=null&&!isNaN(v))e.target.value=escreve(v)});
@@ -1127,6 +1132,7 @@ $('form').addEventListener('submit',async e=>{
   e.preventDefault();const erro=(t,i)=>{poe('fErro',t);$('fErro').hidden=false;$(i).focus()};
   const d=$('fData').value,total=le($('fTotal').value),aporte=le($('fAporte').value)??0,gu=le($('fGuard').value),flux=!$('fFluxo').hidden,di=$('fDia').value;
   if(!d||d<'2025-01-02')return erro('Escolha uma data a partir de 02/01/2025.','fData');
+  if(num(d)>hoje())return erro('Escolha uma data até hoje.','fData');
   if(total==null||!(total>=0))return erro('Digite o total, por exemplo 12.345,67.','fTotal');
   if(R.some(r=>r!==editando&&r.n===num(d)))return erro('Já existe um registro nessa data. Toque nele em Desempenho para corrigir.','fData');
   if(flux&&isNaN(aporte))return erro('O valor que entrou não parece um número.','fAporte');
@@ -1604,7 +1610,7 @@ const mudancas=(L,base=XD)=>{const M=new Map,pega=id=>M.has(id)?M.get(id):base.f
   for(const d of base)if(!d.mov&&D.some(x=>substitui(x,d)))M.set(d.id,null);return[...M]};
 const semId=({id,...d})=>d, comMud=(N,b=XD)=>{const M=new Map(N);return[...b.filter(d=>!M.has(d.id)),...N.filter(x=>x[1]).map(([id,d])=>({id,...d}))]};
 // mostra como tudo ficaria, sem guardar nada
-const ensaia=N=>{const v=XD;XD=comMud(N);ultX.k='';reune();const r={MV,CT,X};XD=v;ultX.k='';reune();return r};
+const ensaia=N=>{const v=[XD,CT,MV,GX,AN,X,ultX.k,ultX.v];XD=comMud(N);ultX.k='';try{reune();return{MV,CT,X}}finally{[XD,CT,MV,GX,AN,X,ultX.k,ultX.v]=v}};
 const gravaVarios=async(L,c=colX)=>{if(c.varios)return c.varios(L);for(const[id,d]of L)d?await c.doc(id).set(JSON.parse(JSON.stringify(d))):await c.doc(id).delete()};
 // conta no aviso o que houve com o arquivo original, quando a pessoa precisa saber
 const comArq=(t,v)=>{const x=v?.falta?'Não deu para guardar o arquivo original':v?.n>1?'Os arquivos originais continuam em Ajustes':v?.n?'O arquivo original continua em Ajustes':'';return x?`${t.replace(/\.$/,'')}. ${x}`:t};
@@ -2212,9 +2218,9 @@ const leIa=(t,hj)=>{if(!/patrim[oô]nio/i.test(t)||ehPedido(t))return null;const
 const planoIa=P=>{const hj=hoje(),h=iso(hj),A=(cfg.anota||[]).map(daNota),usa=new Map,vez=k=>{const n=usa.get(k)||0;usa.set(k,n+1);return n},foi=new Set,emD=(v,n)=>`${rs2(v)} em ${dmy(n)}`;
   const N=new Map(P.filter(p=>p.q==='gasto'||p.q==='entrou').map((p,i)=>[p,daNota([-1-i,iso(p.n),p.q==='gasto'?-p.v:p.v,p.t,p.k||'',p.b])])),C=casa([...A,...N.values()]),card=CT.some(c=>ehCartao(c.c)&&hj-c.ate<120)||[...A,...N.values()].some(m=>ehCartao(m.b));
   let LG=null;const lugares=()=>{if(!LG){const M=new Map;for(const m of MV)if((m.gasto||m.tp==='fora')&&!m.an&&chaveL(m)){const o=M.get(m.t);if(o)o.v++;else M.set(m.t,{k:chaveL(m),cat:m.cat,v:1,n:[m.t,bonito(m.t),m.quem||'',m.nome||'',m.nota||'',nomeDe(m,m.quem)].map(limpa)})}LG=[...M.values()]}return LG};
-  const nota=p=>{const m=N.get(p),x=C.get(m)?.[0],g=p.q==='gasto',o={i:g?CATS[m.cat][1]:'renda',t:p.t||(g?CATS[m.cat][0]:'Dinheiro que entrou'),s:[(g?'':'entrou ')+emD(p.v,p.n),g&&p.t?CATS[m.cat][0]:'',p.b&&nomeNota(p.b)].filter(Boolean).join(', '),m:mesN(p.n),feito:g?'Gasto anotado':'Entrada anotada',f:D=>D.anota.push([Math.max(0,...D.anota.map(a=>a[0]))+1,iso(p.n),m.v,p.t,p.k||'',p.b])},fora=(r,a)=>({...o,r,a,fixo:true}),tira=r=>({...o,r,a:true,on:false});
+  const nota=p=>{const m=N.get(p),x=C.get(m)?.[0],g=p.q==='gasto',o={i:g?CATS[m.cat][1]:'renda',t:p.t||(g?CATS[m.cat][0]:'Dinheiro que entrou'),s:[(g?'':'entrou ')+emD(p.v,p.n),g&&p.t?CATS[m.cat][0]:'',p.b&&nomeNota(p.b)].filter(Boolean).join(', '),m:mesN(p.n),feito:g?'Gasto anotado':'Entrada anotada',f:D=>D.anota.push([Math.max(0,...D.anota.map(a=>a[0]))+1,iso(p.n),m.v,p.t,p.k||(m.tp==='fora'?'outros':''),p.b])},fora=(r,a)=>({...o,r,a,fixo:true}),tira=r=>({...o,r,a:true,on:false});
     const ja=vez(p.n+'|'+m.v)<A.filter(a=>a.n===p.n&&a.v===m.v).length;
-    if(p.n>hj)return fora('Esse dia ainda não chegou',true);if(m.tp==='fora')return fora('Não é gasto, então não entra na conta');if(m.tp==='fixa')return fora('Já conta na sua renda');if(noDigitado(m))return fora(`Já está no total que você digitou em ${MES[mes(p.n)]}`);
+    if(p.n>hj)return fora('Esse dia ainda não chegou',true);if(m.tp==='fora')return p.k?fora('Não é gasto, então não entra na conta'):tira(`Parece dinheiro que só trocou de lugar. Toque se for ${g?'gasto':'dinheiro novo'}`);if(m.tp==='fixa')return fora('Já conta na sua renda');if(noDigitado(m))return fora(`Já está no total que você digitou em ${MES[mes(p.n)]}`);
     if(x)return fora(`Já está no extrato, como ${tituloM(x)}${Math.abs(x.v-m.v)<.006?'':` de ${rs2(Math.abs(x.v))}`}`);if(passou(m))return fora('O extrato desse dia já está no app e não traz isso',true);
     if(ja)return tira('Já anotado. Toque se for outro');if(g&&m.cat==='cartao'&&card)return tira('As compras do cartão já entram, então a fatura contaria em dobro');if(p.n<hj-370)return tira('Faz mais de um ano. Toque se o dia estiver certo');return{...o,on:true}};
   const faz={gasto:nota,entrou:nota,
