@@ -1,0 +1,53 @@
+// Retrospectiva. As contas são refeitas aqui a partir dos dados crus e comparadas com o que aparece na tela
+const {test,before,after}=require('node:test'),ok=require('node:assert/strict'),A=require('./apoio.js');
+let s,br;before(async()=>{s=await A.serve();br=await A.navegador()});after(async()=>{await br?.close();await s?.fecha()});
+const abre=(ls,dia='2026-12-29')=>A.abre(br,s,{ls,relogio:dia+'T12:00:00-03:00'}), fecha=async p=>{ok.deepEqual(p.erros,[]);await p.context().close()};
+const NB=/\u00a0/g, rs=v=>(Math.round(v)<0?'−':'')+'R$ '+Math.abs(Math.round(v)).toLocaleString('pt-BR'), mais=v=>(Math.round(v)>0?'+':'')+rs(v), copia=o=>JSON.parse(JSON.stringify(o));
+// a tela como {título, total, sub, blocos:{nome:{linha:[valor, detalhe]}}, nota, botões}
+const tela=(p,y)=>p.evaluate(y=>{if(y)T.testa('abreRetro')(y);const t=i=>document.getElementById(i).textContent.replace(/\u00a0/g,' '),B={};for(const d of document.querySelectorAll('#rtL>div'))B[d.querySelector('h3').textContent]=Object.fromEntries([...d.querySelectorAll('dl>div')].map(l=>[l.querySelector('.nm b').textContent.replace(/\u00a0/g,' '),[l.querySelector('dd').textContent.replace(/\u00a0/g,' '),(l.querySelector('small')?.textContent||'').replace(/\u00a0/g,' ')]]));
+  return{t:t('rtT'),v:t('rtV'),s:t('rtS'),B,n:document.getElementById('rtN').hidden?'':t('rtN'),b:[...document.querySelectorAll('#dRet .bts button')].map(b=>b.textContent),h:[...document.querySelectorAll('#rtB i')].map(i=>+i.style.getPropertyValue('--h'))}},y);
+const convite=p=>p.evaluate(()=>[...document.querySelectorAll('#v-resumo a')].map(a=>a.textContent).filter(t=>/retrospectiva/i.test(t)));
+const emAjustes=p=>p.evaluate(()=>{document.getElementById('bAju').click();const L=[...document.querySelectorAll('#jL button')].map(b=>b.textContent).filter(t=>/^Retrospectiva/.test(t));document.getElementById('dAju').close();return L});
+
+test('os números do ano batem com os dados crus',async()=>{const L=A.pessoa(),d=L['pat-dados'],p=await abre(L),R=Object.values(d.registros).map(r=>({n:A.num(r.data),v:r.total})).sort((a,b)=>a.n-b.n),M=Object.values(d.extrato).flatMap(x=>x.mov.map(([k,v,t])=>({n:A.num(x.mes+'-01')+k-1,v,t:t.split(' - ')[1]})));
+  const perto=n=>R.reduce((a,b)=>Math.abs(b.n-n)<Math.abs(a.n-n)?b:a),ini=perto(A.num('2025-12-31')),fim=perto(A.num('2026-12-31')),soma=(F,L=M)=>L.filter(F).reduce((a,m)=>a+m.v,0),de=A.num('2026-01-01'),ate=A.num('2026-12-28'),G=M.filter(m=>m.v<0&&m.n>=de&&m.n<=ate),mes=m=>A.iso(m.n).slice(0,7);
+  const x=await tela(p,2026),guardou=soma(m=>m.n>ini.n&&m.n<=fim.n);
+  ok.equal(x.t,'Retrospectiva de 2026');ok.equal(x.v,mais(fim.v-ini.v));ok.equal(x.s,`De ${rs(ini.v)} em ${A.dmy(ini.n)} a ${rs(fim.v)} em ${A.dmy(fim.n)}`);
+  ok.equal(x.B['De onde veio']['Você guardou'][0],mais(guardou));ok.equal(x.B['De onde veio'].Rendeu[0],mais(fim.v-ini.v-guardou));
+  // o rendimento inventado é de 14,65% ao ano. O CDI do mesmo período vem das taxas do app, dia útil por dia útil
+  const re=1.1465**((fim.n-ini.n)/365)-1,cdi=await p.evaluate(([a,b])=>{let f=1;for(let n=a+1;n<=b;n++)if(T.util(n)){const t=T.taxas().filter(t=>t[0]<=n).at(-1)[1];f*=(1+t/100)**(1/252)}return f-1},[ini.n,fim.n]),D=x.B['De onde veio'].Rendeu[1],pc=+/, (\d+)% do CDI/.exec(D)[1];
+  ok.equal(D.split(',').slice(0,2).join(',').split('%')[0],(re*100).toFixed(1).replace('.',','));ok.ok(Math.abs(pc/100-Math.log(1+re)/Math.log(1+cdi))<.012,`${pc}% do CDI, com o CDI em ${cdi}`);ok.match(D,/ A inflação foi de \d,\d%$/);
+  // gastos. Dezembro não acabou, então fica fora da média, do melhor e do pior mês
+  const T=-soma(()=>true,G),cheios=[...Array(11)].map((_,i)=>`2026-${String(i+1).padStart(2,'0')}`),gasto=m=>-soma(x=>mes(x)===m,G),sobra=m=>soma(x=>mes(x)===m),O=cheios.slice().sort((a,b)=>sobra(b)-sobra(a)),nome=m=>{const t=new Date(m+'-15T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',timeZone:'UTC'});return t[0].toUpperCase()+t.slice(1)},fr=v=>`${v<0?'Faltaram':'Sobraram'} ${rs(Math.abs(v))}`;
+  const m=x.B['Mês a mês'];ok.deepEqual(m.Saíram,[rs(T),`Média de ${rs(cheios.reduce((a,c)=>a+gasto(c),0)/11)} por mês`]);ok.deepEqual(m['Mês mais folgado'],[nome(O[0]),fr(sobra(O[0]))]);ok.deepEqual(m['Mês mais apertado'],[nome(O[10]),fr(sobra(O[10]))]);
+  const dois=cheios.slice(2),a26=dois.reduce((a,c)=>a+gasto(c),0),a25=-soma(x=>x.v<0&&dois.includes(mes(x).replace('2025','2026'))&&mes(x)<'2026');ok.deepEqual(m[`${a26>a25?'Mais':'Menos'} que em 2025`],[Math.round(Math.abs(a26/a25-1)*100)+'%','Nos mesmos 9 meses']);
+  const casa=-soma(m=>/IMOBILIARIA|ENEL/.test(m.t),G);ok.deepEqual(x.B['Para onde foi']['Casa e contas'],[rs(casa),`${Math.round(casa/T*100)}% do que saiu`]);ok.equal(Object.keys(x.B['Para onde foi']).length,5);
+  // lugares e dias
+  const l=x.B['Seus lugares e dias'],q=G.filter(m=>/PADARIA/.test(m.t)).length,W=Array(7).fill(0);G.forEach(m=>W[(m.n+4)%7]++);const w=Math.max(...W),S=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  ok.deepEqual(l['Padaria do Bairro'],[`${q} vezes`,'Onde você mais comprou']);ok.deepEqual(l['Imobiliaria Modelo'],[rs(620*12),'Onde ficou mais dinheiro']);ok.deepEqual(l.KaBuM,['R$ 1.499','Maior compra, em 27/11'],'o aluguel se repete, então não é a maior compra');ok.deepEqual(l[S[W.indexOf(w)]],[`${w} compras`,'Dia da semana com mais compras']);
+  const com=new Set(G.map(m=>m.n));let livres=0,seg=0,mx=0,f=0;for(let n=de;n<=ate;n++){if(com.has(n))seg=0;else{livres++;if(++seg>mx){mx=seg;f=n}}}ok.equal(l['Dias sem gastar nada'][0],String(livres));ok.equal(l['Dias sem gastar nada'][1],`De ${ate-de+1} com extrato${mx>1?`. Recorde de ${mx} seguidos, em ${nome(A.iso(f).slice(0,7)).toLowerCase()}`:''}`);
+  ok.equal(x.n,'');ok.deepEqual(x.b,['Fechar','Ver 2025']);
+  // a barra mais alta é a do mês com o maior patrimônio, e tocar nela conta o valor
+  ok.equal(x.h.length,12);ok.equal(Math.max(...x.h),1);await p.evaluate(()=>document.querySelector('#rtB button').click());const jan=R.filter(r=>r.n>=ini.n).reduce((a,b)=>Math.abs(b.n-A.num('2026-01-31'))<Math.abs(a.n-A.num('2026-01-31'))?b:a);ok.equal((await tela(p)).s,`${rs(jan.v)} em ${A.dmy(jan.n)}`);await p.evaluate(()=>document.querySelector('#rtB button').click());ok.match((await tela(p)).s,/^De R\$/);
+  // o ano anterior começa no primeiro registro, e diz o que falta
+  await p.evaluate(()=>[...document.querySelectorAll('#dRet .bts button')].at(-1).click());const y=await tela(p);ok.equal(y.t,'Retrospectiva de 2025');ok.ok(y.s.startsWith(`De ${rs(R[0].v)} em ${A.dmy(R[0].n)} a `),y.s);ok.equal(y.n,'Sem extrato de janeiro e fevereiro, então os gastos desses meses não entram.');ok.deepEqual(y.b,['Fechar','Ver 2026']);
+  const marco=[2.5e4].map(v=>R.find(r=>r.v>=v&&r.n<=ini.n)).filter(Boolean)[0];ok.deepEqual(y.B['De onde veio']['Passou de R$ 25 mil'],marco?[A.dmy(marco.n).slice(0,5),'Pela primeira vez']:undefined);await fecha(p)});
+
+test('o convite aparece na virada do ano, some depois de aberto e a retrospectiva fica em Ajustes',async()=>{const L=A.pessoa(),em=async(dia,l=L)=>{const p=await abre(l,dia),r=[await convite(p),await emAjustes(p)];await fecha(p);return r},c=y=>[`Sua retrospectiva de ${y}O ano em números`],a=y=>[`Retrospectiva${y} em números`];
+  ok.deepEqual(await em('2026-12-19'),[[],a(2026)]);ok.deepEqual(await em('2026-12-20'),[c(2026),a(2026)]);ok.deepEqual(await em('2027-01-31'),[c(2026),a(2026)]);ok.deepEqual(await em('2027-02-01'),[[],a(2026)]);ok.deepEqual(await em('2026-11-30'),[[],a(2025)]);
+  const p=await abre(L,'2027-01-10');await p.evaluate(()=>[...document.querySelectorAll('#v-resumo a')].find(a=>/retrospectiva/i.test(a.textContent)).click());ok.equal((await tela(p)).t,'Retrospectiva de 2026');await p.evaluate(()=>document.querySelector('#dRet [data-fecha]').click());await A.espera(p,()=>T.cfg.retro===2026);ok.deepEqual(await convite(p),[]);ok.equal(await A.aviso(p),'A retrospectiva fica em Ajustes');ok.deepEqual(await emAjustes(p),a(2026));await fecha(p)});
+
+test('funciona só com totais, só com extratos, sem nada e com os valores escondidos',async()=>{const L=A.pessoa(),muda=f=>{const l=copia(L);f(l['pat-dados']);return l};
+  let p=await abre(muda(d=>{d.extrato={}})),x=await tela(p,2026);ok.match(x.v,/^\+R\$/);ok.equal(x.B['De onde veio']?.Rendeu,undefined,'sem extrato, a renda inteira pareceria guardada');ok.match(x.n,/^Com seus extratos/);await fecha(p);
+  // quem só registra totais e não disse a renda vê o crescimento como rendimento, igual ao resto do app
+  p=await abre(muda(d=>{d.extrato={};delete d.ajustes.semana;delete d.ajustes.bolsa}));x=await tela(p,2026);ok.ok(x.B['De onde veio'].Rendeu);ok.equal(x.B['De onde veio']['Você guardou'],undefined);await fecha(p);
+  for(const n of[0,1]){p=await abre(muda(d=>{d.registros=Object.fromEntries(Object.entries(d.registros).slice(0,n))}));x=await tela(p,2026);ok.match(x.s,/^de gastos, média de R\$/);ok.equal(x.B['Mês a mês'].Saíram,undefined);ok.equal(x.B['De onde veio'],undefined);ok.ok(x.B['Para onde foi']);ok.match(x.n,/^Com seus totais/);await p.evaluate(()=>document.querySelectorAll('#rtB button')[6].click());ok.match((await tela(p)).s,/^Julho, R\$ .* de gastos$/);await fecha(p)}
+  p=await abre({'pat-dados':{registros:{},extrato:{},b3:{},ajustes:{}}});ok.deepEqual(await emAjustes(p),[]);await fecha(p);
+  p=await abre({...L,'pat-oculto':1});x=await tela(p,2026);ok.doesNotMatch(JSON.stringify(x),/R\$ ?\d/);await fecha(p)});
+
+test('o ano que ainda corre, o que quase não tem registro e o banco que só lança em dia útil',async()=>{let p=await abre(A.pessoa({ate:'2026-07-14'}),'2026-07-15'),x=await tela(p,2026);ok.equal(x.t,'2026 até aqui');ok.equal(x.n,'');ok.deepEqual(x.h.slice(7),[0,0,0,0,0]);await fecha(p);
+  // um registro de maio não fecha dezembro
+  const L=A.pessoa(),d=L['pat-dados'],R=Object.entries(d.registros).filter(([,r])=>r.data<'2025-07'||r.data>'2026-05');p=await abre({...L,'pat-dados':{...d,registros:Object.fromEntries(R)}});x=await tela(p,2025);const D=R.map(r=>r[1].data).filter(k=>k<'2025-07').sort();ok.match(x.s,new RegExp(`^De .* em ${A.dmy(A.num(D[0]))} a .* em ${A.dmy(A.num(D.at(-1)))}$`));x=await tela(p,2026);ok.match(x.s,/^De .* em \d\d\/0[56]\/2026 a/);await fecha(p);
+  // compra de fim de semana que só entra na segunda não diz em que dia a pessoa compra mais
+  const U=copia(A.pessoa());for(const x of Object.values(U['pat-dados'].extrato))for(const m of x.mov){const n=A.num(x.mes+'-01')+m[0]-1,w=(n+4)%7;if(m[1]<0&&(w===6||w===0)&&m[0]>2)m[0]-=w===6?1:2}
+  p=await abre(U);ok.equal(Object.values((await tela(p,2026)).B['Seus lugares e dias']).some(l=>/semana/.test(l[1])),false);await fecha(p)});

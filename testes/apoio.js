@@ -105,6 +105,17 @@ const rico=async p=>{const D=['2026-06-29','2026-09-28','2026-11-30','2026-12-21
   return{'pat-dados':{registros:reg,extrato:ext,b3:{},ajustes:{semana:300,bolsa:{valor:700,desde:'2025-03-06'},nome:PESSOA,repasse:['Ana Ficticia'],fora:{d:'2026-12-21',cripto:1200,outros:300,tx:102},plano:{'Bolsa Brasil':25,'Bolsa exterior':15,'CDI e Selic':35,IPCA:15,Prefixado:10},meta:1e5,cen:{k:'mercado',cdi:11,ipca:4},cat:{'xyz qwerty':'compras','loja numero um':'casa'},nota:{'loja numero um':'Coisas da casa'},cdiVisto:'2026-12-28',antes:[{ate:'2025-06-30',valor:250}],col:{}}},
     'pat-b3':pos,'pat-b3-neg':[['2025-08-11','ABCD3',100,10.1],['2025-10-06','EFGH4',50,28],['2026-02-02','ABCD3',50,11.3],['2026-05-04','ABCD3',-20,12],['2026-07-06','ABCD3',120,11.9],['2026-08-10','XPTO11',25,95]],'pat-custos':{CDB00A:{v:5000,d:'2025-09-15'},IJKL34:{q:30,p:40,d:'2025-07-01'},'Tesouro IPCA+ 2035':{d:'2025-06-02'}},'pat-salvo':Date.parse('2026-12-20T12:00:00Z'),'pat-mudou':Date.parse('2026-12-27T12:00:00Z'),'pat-inst':1,'pat-semsenha':1}};
 
+// quem tem as contas fechando. O total de cada registro é o que sobrou mais um rendimento igual ao de k vezes o CDI de 14,65%. Compras por mês são [texto, mínimo, máximo, quantas]
+const COMPRAS=[['PADARIA DO BAIRRO',6,28,12],['IFD*RESTAURANTE SABOR',25,70,6],['SUPERMERCADO EXEMPLO',30,160,6],['UBER *TRIP',8,32,8],['DROGASIL 1234',12,90,2],['CINEMARK',28,60,2],['AMAZON BR',25,220,2],['LIVRARIA TESTE',30,90,1]];
+const pessoa=({de='2025-03-01',ate='2026-12-28',semente=5,semana=450,bolsa=1200,inicio=18500,cada=14,k=1}={})=>{const S=sorte(semente),E={},D=new Map,i0=num(de),z0=num(ate);
+  for(let m=de.slice(0,7);m<=ate.slice(0,7);m=iso(num(m+'-28')+5).slice(0,7)){const a=num(m+'-01'),fim=Date.UTC(+m.slice(0,4),+m.slice(5),0)/DIA,z=Math.min(z0,fim),mov=[],poe=(d,v,t)=>{const n=a+d-1;if(n>=i0&&n<=z){mov.push([d,cent(v),t]);D.set(n,(D.get(n)||0)+cent(v))}};
+    for(const[t,lo,hi,q]of COMPRAS)for(let i=0,n=Math.round(q*(.7+S()*.6));i<n;i++)poe(1+Math.floor(S()*(fim-a+1)),-(lo+S()*(hi-lo)),'COMPRA NO DEBITO - '+t);
+    for(let n=a;n<=fim;n++)if((n+4)%7===1)poe(n-a+1,semana,`Transferência recebida pelo Pix - ${AMIGOS[0]}`);
+    poe(6,bolsa,'Transferência Recebida - FUNDACAO BOLSA EXEMPLO');poe(5,-39.9,'COMPRA NO DEBITO - NETFLIX.COM');poe(10,-620,'Transferência enviada pelo Pix - IMOBILIARIA MODELO LTDA');poe(11,-(80+S()*60),'Pagamento de boleto efetuado - ENEL SP');if(m.endsWith('-07'))poe(9,-890,'COMPRA NO DEBITO - LATAM AIRLINES');if(m.endsWith('-11'))poe(27,-1499,'COMPRA NO DEBITO - KABUM');
+    mov.sort((x,y)=>x[0]-y[0]);E['nubank.'+m]={mes:m,conta:'nubank',fonte:'extrato',de:iso(Math.max(a,i0)),ate:iso(z),mov,em:1}}
+  const R={};let v=inicio,j=0;for(let n=i0;n<=z0;n++){v=v*1.1465**(k/365)+(D.get(n)||0);if((z0-n)%cada===0)R['r'+j++]={data:iso(n),total:cent(v),aporte:0,dia:null,guardado:null}}
+  return{'pat-dados':base({registros:R,extrato:E,ajustes:{semana,bolsa:{valor:bolsa,desde:de.slice(0,8)+'06'},nome:PESSOA,cdiVisto:ate}}),'pat-inst':1,'pat-semsenha':1}};
+
 // uma compra por dia, cada uma com o seu nome
 const deCompras=(de,ate)=>Array.from({length:num(ate)-num(de)+1},(_,i)=>[iso(num(de)+i),cent(-(11+i*1.37)),`COMPRA NUMERO ${i+1}`]);
-module.exports={deCompras,RAIZ,AGORA,PESSOA,LOJAS,AMIGOS,serve,navegador,abre,pronto,recarrega,guardado,aviso,espera,ate,quieto,envia,guardaExt,meses,sorte,num,iso,dmy,cent,zip,xlsx,negociacao,posicao,csv,ofx,pdf,base,registros,extratos,outros,carteira,le,rico};
+module.exports={pessoa,COMPRAS,deCompras,RAIZ,AGORA,PESSOA,LOJAS,AMIGOS,serve,navegador,abre,pronto,recarrega,guardado,aviso,espera,ate,quieto,envia,guardaExt,meses,sorte,num,iso,dmy,cent,zip,xlsx,negociacao,posicao,csv,ofx,pdf,base,registros,extratos,outros,carteira,le,rico};
